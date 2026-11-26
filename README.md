@@ -25,6 +25,8 @@ meecha/
 ├── docs/openapi.yaml        # API 仕様
 ├── infra/postgres/init/     # PostgreSQL の初期化 SQL
 ├── keys/                    # JWT の鍵 (task keys で生成、Git 管理外)
+├── frontend/                # モバイルアプリ (Flutter) → frontend/README.md
+├── meecha_frontend-main/    # 旧 iOS アプリ (SwiftUI)。Flutter への移植元
 ├── backend/
 │   ├── Dockerfile           # マルチステージ (dev / build / prod=distroless)
 │   └── src/                 # Go モジュールのルート
@@ -134,13 +136,14 @@ curl -s -X POST localhost:8080/location/post \
 | `JWT_ISSUER` / `JWT_AUDIENCE` | 両方 | トークンの `iss` / `aud`。両サービスで同じ値にする |
 | `ACCESS_TOKEN_TTL_MINUTES` | auth | アクセストークンの有効期間(分)。初期値は 60 |
 | `AUTH_DEV_MODE` | auth | `true` のとき、開発用の `dev` プロバイダーを有効にする |
+| `FIREBASE_PROJECT_ID` | auth | Firebase のプロジェクト ID。設定すると `firebase` プロバイダー（Firebase の ID トークンでのログイン）が有効になる |
 
 ## 注意点
 
 - **`AUTH_DEV_MODE` は本番では必ず無効にする。** `dev` プロバイダーは認証なしで、誰でも他人になりすませる。
 - **DB を作り直したいときは `task reset`。** `meecha_auth` は、DB ボリュームが空の初回起動時にだけ作られる。
 - **`keys/` は Git に入れない。** 秘密鍵を含む。本番では全台で同じ秘密鍵を使い、Secret として渡す。
-- **Firebase のログインは未実装。** `auth/src/service/provider.go` の `IdentityProvider` を実装して、`auth/src/main.go` に登録する。
+- **Firebase のログインは、`FIREBASE_PROJECT_ID` を設定すると有効になる。** ID トークンの署名・発行者・対象・有効期限を、Google の公開証明書で検証する（`auth/src/service/firebase_provider.go`）。アプリ側の設定は [frontend/README.md](frontend/README.md) を参照。
 - **リフレッシュトークンは未実装。** アクセストークンの期限が切れたら、再ログインが必要。
 - **本番用イメージ(distroless)はシェルがない。** 調査したいときは、`dev` ステージ(`task up` のコンテナ)を使う。
 - テーブルは起動時の `AutoMigrate` で作る簡易的な方法。本格運用ではマイグレーションツールに切り替える。

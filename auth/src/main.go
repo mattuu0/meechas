@@ -44,8 +44,14 @@ func main() {
 	}
 
 	// 使える認証基盤を登録する。
-	// TODO: Firebase の ID トークンを検証する IdentityProvider を実装して、"firebase" として登録する。
 	providers := map[string]service.IdentityProvider{}
+
+	// FIREBASE_PROJECT_ID が設定されていれば、Firebase の ID トークンでログインできるようにする。
+	if firebaseProjectID := os.Getenv("FIREBASE_PROJECT_ID"); firebaseProjectID != "" {
+		providers["firebase"] = service.NewFirebaseProvider(firebaseProjectID, service.NewGoogleCertificateSource())
+	}
+
+	// 開発用プロバイダー。
 	if os.Getenv("AUTH_DEV_MODE") == "true" {
 		log.Println("警告: AUTH_DEV_MODE が有効です。誰でも他人になりすませるので、本番では使わないでください")
 		providers["dev"] = &service.DevProvider{}

@@ -61,6 +61,8 @@ services:
       JWT_AUDIENCE: meecha-api
       ACCESS_TOKEN_TTL_MINUTES: 60
       AUTH_DEV_MODE: "true"
+      # Firebase でログインする場合に、プロジェクト ID を .env に設定する (空なら firebase プロバイダーは無効)
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
     ports:
       - "${AUTH_PORT}:8081"
     volumes:

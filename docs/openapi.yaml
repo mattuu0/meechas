@@ -33,9 +33,11 @@ paths:
       tags: [auth]
       summary: ログイン
       description: |
-        外部の認証基盤(Firebase など)のトークンを検証し、meecha のアクセストークンを発行する。
+        外部の認証基盤のトークンを検証し、meecha のアクセストークンを発行する。
         初めてのアカウントなら、内部のユーザー ID が発行される。
-        `provider: dev` は開発用で、`AUTH_DEV_MODE=true` のときだけ使える(token がそのままユーザーの識別子になる)。
+
+        - `provider: firebase`: Firebase Authentication の ID トークンを `token` に渡す。auth に `FIREBASE_PROJECT_ID` が設定されているときだけ使える。
+        - `provider: dev`: 開発用。`AUTH_DEV_MODE=true` のときだけ使える(token がそのままユーザーの識別子になる)。
       servers:
         - url: http://localhost:8081
           description: auth
@@ -497,11 +499,11 @@ components:
       properties:
         provider:
           type: string
-          description: 認証基盤の名前。開発用は `dev`
-          example: dev
+          description: 認証基盤の名前(`firebase` または、開発用の `dev`)
+          example: firebase
         token:
           type: string
-          description: その認証基盤が発行したトークン(`dev` の場合は任意の文字列)
+          description: その認証基盤が発行したトークン(`firebase` は ID トークン、`dev` は任意の文字列)
           example: alice
 
     LoginResponse:
