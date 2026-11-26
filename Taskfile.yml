@@ -1,0 +1,98 @@
+version: "3"
+
+dotenv: [".env"]
+
+tasks:
+  default:
+    cmds:
+      - task --list
+    silent: true
+
+  init:
+    desc: 初回セットアップ (.env 作成 + go mod tidy + 起動)
+    cmds:
+      - task: env
+      - task: tidy
+      - task: up
+
+  env:
+    desc: .env が無ければ .env.example からコピー
+    status:
+      - test -f .env
+    cmds:
+      - cp .env.example .env
+
+  tidy:
+    desc: go mod tidy (Docker 経由なのでローカルの Go は不要)
+    cmds:
+      - docker run --rm -v "$PWD/backend/src:/app" -w /app golang:1.26-alpine go mod tidy
+      - docker run --rm -v "$PWD/auth/src:/app" -w /app golang:1.26-alpine go mod tidy
+
+  keys:
+    desc: JWT 署名用の鍵ペアを生成 (既にあれば何もしない)
+    status:
+      - test -f keys/private.pem
+      - test -f keys/public.pem
+    cmds:
+      - mkdir -p keys
+      - openssl genrsa -out keys/private.pem 2048
+      - openssl rsa -in keys/private.pem -pubout -out keys/public.pem
+
+  build:
+    desc: 本番用 (distroless) イメージをビルド
+    cmds:
+      - docker build -t meecha-api ./backend
+      - docker build -t meecha-auth ./auth
+
+  down:
+    desc: 停止
+    cmds:
+      - docker compose down
+
+  reset:
+    desc: 停止してデータ (DB) も削除
+    cmds:
+      - docker compose down -v
+
+  restart:
+    desc: "再起動 (例: task restart -- api)"
+    cmds:
+      - docker compose restart {{.CLI_ARGS}}
+
+  logs:
+    desc: "ログ表示 (例: task logs -- api)"
+    cmds:
+      - docker compose logs -f {{.CLI_ARGS}}
+
+  ps:
+    desc: コンテナ状態
+    cmds:
+      - docker compose ps
+
+  psql:
+    desc: PostgreSQL に接続
+    cmds:
+      - docker compose exec postgres psql -U $POSTGRES_USER -d $POSTGRES_DB
+
+  redis-cli:
+    desc: Redis に接続
+    cmds:
+      - docker compose exec redis redis-cli
+
+  health:
+    desc: api / auth のヘルスチェック
+    cmds:
+      - curl -fsS localhost:$API_PORT/health && echo
+      - curl -fsS localhost:$AUTH_PORT/health && echo
+
+  test:
+    desc: テスト実行 (backend + auth)
+    cmds:
+      - cd backend/src && go test ./...
+      - cd auth/src && go test ./...
+
+  fmt:
+    desc: フォーマット (backend + auth)
+    cmds:
+      - cd backend/src && go fmt ./...
+      - cd auth/src && go fmt ./...

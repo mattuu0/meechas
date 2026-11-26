@@ -1,0 +1,623 @@
+openapi: 3.0.3
+info:
+  title: meecha API
+  version: 0.1.0
+  description: |
+    位置情報共有アプリ meecha の API。
+
+    - **auth** (`:8081`) でログインしてアクセストークン(JWT)を取得する。
+    - **api** (`:8080`) の `/health` 以外は、`Authorization: Bearer <アクセストークン>` が必要。
+    - エラーはすべて `{"message": "..."}` の形式で返る。
+
+servers:
+  - url: http://localhost:8080
+    description: api (backend)
+
+tags:
+  - name: auth
+    description: ログイン (auth サービス)
+  - name: health
+    description: 死活監視
+  - name: user
+    description: 自分のプロフィール
+  - name: friend
+    description: フレンド機能
+  - name: setting
+    description: 設定 (通知距離・除外範囲)
+  - name: location
+    description: 位置情報
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: ログイン
+      description: |
+        外部の認証基盤(Firebase など)のトークンを検証し、meecha のアクセストークンを発行する。
+        初めてのアカウントなら、内部のユーザー ID が発行される。
+        `provider: dev` は開発用で、`AUTH_DEV_MODE=true` のときだけ使える(token がそのままユーザーの識別子になる)。
+      servers:
+        - url: http://localhost:8081
+          description: auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: ログイン成功
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /health:
+    get:
+      tags: [health]
+      summary: ヘルスチェック
+      description: PostgreSQL と Redis に接続できるか確認する。
+      security: []
+      responses:
+        "200":
+          description: 正常
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+        "503":
+          description: 依存先(PostgreSQL / Redis)に接続できない
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/me:
+    post:
+      tags: [user]
+      summary: プロフィールを登録
+      description: 初回ログイン後に、ユーザー名を登録する。ユーザー ID は auth が発行したものが使われる。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+                  pattern: "^[a-zA-Z0-9_]{3,20}$"
+                  description: 英数字とアンダースコアの 3〜20 文字
+                  example: alice
+      responses:
+        "201":
+          description: 登録した
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: 登録済み、またはユーザー名が使われている
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    get:
+      tags: [user]
+      summary: 自分のプロフィールを取得
+      responses:
+        "200":
+          description: 自分のプロフィール
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /friend/search:
+    get:
+      tags: [friend]
+      summary: ユーザー名で検索
+      description: ユーザー名の前方一致(大文字小文字は区別しない)で、最大 20 件を返す。自分自身は含まれない。
+      parameters:
+        - name: username
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 20
+          example: ali
+      responses:
+        "200":
+          description: 検索結果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friend/send:
+    post:
+      tags: [friend]
+      summary: フレンド申請を送る
+      requestBody:
+        $ref: "#/components/requestBodies/TargetUser"
+      responses:
+        "204":
+          description: 送信した
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: すでに申請中(相手から届いている場合を含む)、またはフレンド
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /friend/accept:
+    post:
+      tags: [friend]
+      summary: 届いた申請を承認する
+      description: 申請を送ってきた相手の user_id を指定する。
+      requestBody:
+        $ref: "#/components/requestBodies/TargetUser"
+      responses:
+        "204":
+          description: 承認した
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /friend/reject:
+    post:
+      tags: [friend]
+      summary: 届いた申請を拒否する
+      description: 申請を送ってきた相手の user_id を指定する。
+      requestBody:
+        $ref: "#/components/requestBodies/TargetUser"
+      responses:
+        "204":
+          description: 拒否した
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /friend/cancel:
+    post:
+      tags: [friend]
+      summary: 送った申請を取り消す
+      description: 申請を送った相手の user_id を指定する。
+      requestBody:
+        $ref: "#/components/requestBodies/TargetUser"
+      responses:
+        "204":
+          description: 取り消した
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /friend/delete:
+    post:
+      tags: [friend]
+      summary: フレンドを削除する
+      requestBody:
+        $ref: "#/components/requestBodies/TargetUser"
+      responses:
+        "204":
+          description: 削除した
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /friend/list:
+    get:
+      tags: [friend]
+      summary: フレンドの一覧
+      responses:
+        "200":
+          description: フレンドの一覧(フレンドになった日時の新しい順)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  friends:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Friend"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friend/requests:
+    get:
+      tags: [friend]
+      summary: 申請中の一覧
+      description: 自分に届いた申請(received)と、自分が送った申請(sent)を返す。
+      responses:
+        "200":
+          description: 申請中の一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingRequest"
+                  sent:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /friend/info:
+    get:
+      tags: [friend]
+      summary: フレンドの情報を取得
+      description: フレンドでない相手のことは取得できない(404)。
+      parameters:
+        - name: user_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: フレンドの情報
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Friend"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /setting/radius:
+    get:
+      tags: [setting]
+      summary: 通知距離を取得
+      description: 未設定の場合は 500 メートルを返す。
+      responses:
+        "200":
+          description: 通知距離
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Radius"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [setting]
+      summary: 通知距離を設定
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Radius"
+      responses:
+        "200":
+          description: 設定後の通知距離
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Radius"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /setting/ignores:
+    get:
+      tags: [setting]
+      summary: 除外範囲を取得
+      responses:
+        "200":
+          description: 除外範囲の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ignores"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [setting]
+      summary: 除外範囲を設定
+      description: 送った一覧で、これまでの設定をすべて置き換える(空配列で全削除)。最大 20 件。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Ignores"
+      responses:
+        "200":
+          description: 設定後の除外範囲
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ignores"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /location/post:
+    post:
+      tags: [location]
+      summary: 位置情報を更新し、近くのフレンドを取得
+      description: |
+        自分の位置を更新し、近くにいるフレンドを近い順に返す。
+
+        - 自分が**除外範囲の中**にいるときは、位置を共有せず(`shared: false`)、保存済みの位置も消す。
+        - フレンドは、**自分と相手の両方の通知距離**の範囲内にいる場合だけ返す。
+        - 返すのはフレンドだけで、他人の位置は返さない。
+        - 10 分以上更新のない位置は、近くにいるかの判定から外す。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [latitude, longitude]
+              properties:
+                latitude:
+                  type: number
+                  format: double
+                  minimum: -85.05
+                  maximum: 85.05
+                  example: 35.681236
+                longitude:
+                  type: number
+                  format: double
+                  minimum: -180
+                  maximum: 180
+                  example: 139.767125
+      responses:
+        "200":
+          description: 更新した結果
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shared:
+                    type: boolean
+                    description: false のとき、除外範囲の中にいるため位置を共有していない
+                  friends:
+                    type: array
+                    description: 近くにいるフレンド(近い順)
+                    items:
+                      $ref: "#/components/schemas/NearbyFriend"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: auth の `/auth/login` で取得したアクセストークン
+
+  requestBodies:
+    TargetUser:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user_id]
+            properties:
+              user_id:
+                type: string
+                format: uuid
+                description: 対象のユーザー ID
+
+  responses:
+    BadRequest:
+      description: リクエストの内容が正しくない
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: 認証が必要、またはトークンが無効
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: 対象が見つからない
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          example: リクエストの内容が正しくありません
+
+    LoginRequest:
+      type: object
+      required: [provider, token]
+      properties:
+        provider:
+          type: string
+          description: 認証基盤の名前。開発用は `dev`
+          example: dev
+        token:
+          type: string
+          description: その認証基盤が発行したトークン(`dev` の場合は任意の文字列)
+          example: alice
+
+    LoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: api に渡す JWT
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          description: 有効期間(秒)
+          example: 3600
+        user_id:
+          type: string
+          format: uuid
+
+    User:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          example: alice
+
+    Friend:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: フレンドになった日時
+
+    PendingRequest:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          description: 申請の相手のユーザー ID
+        username:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+
+    Radius:
+      type: object
+      required: [radius_meters]
+      properties:
+        radius_meters:
+          type: integer
+          minimum: 50
+          maximum: 10000
+          description: 通知距離(メートル)
+          example: 500
+
+    IgnoreArea:
+      type: object
+      required: [latitude, longitude, radius_meters]
+      properties:
+        name:
+          type: string
+          maxLength: 50
+          example: 自宅
+        latitude:
+          type: number
+          format: double
+          minimum: -85.05
+          maximum: 85.05
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        radius_meters:
+          type: integer
+          minimum: 10
+          maximum: 5000
+
+    Ignores:
+      type: object
+      required: [ignores]
+      properties:
+        ignores:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/IgnoreArea"
+
+    NearbyFriend:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        distance_meters:
+          type: integer
+          description: 自分からの距離(メートル)
+        latitude:
+          type: number
+          format: double
+        longitude:
+          type: number
+          format: double
+
+security:
+  - bearerAuth: []

@@ -1,0 +1,7 @@
+.env
+backend/src/tmp/
+auth/src/tmp/
+keys/
+xcuserdata/
+*.xcuserstate
+.DS_Store
