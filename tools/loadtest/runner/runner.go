@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -165,7 +166,7 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 		return nil, err
 	}
 	tokens := identity.NewTokenSource(identity.NewTokenSigner(privateKey, settings.Issuer, settings.Audience, settings.TokenTTL))
-	client := target.NewClient(settings.Target, tokens, settings.RequestTimeout, settings.Users)
+	client := target.NewClient(settings.Target, tokens, settings.RequestTimeout, settings.Users, settings.ClientIPHeader)
 	defer client.Close()
 
 	run.setPhase(PhasePreparing, "対象への疎通を確認しています")
@@ -178,13 +179,19 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 	// ---- 事前準備: ユーザー、設定、フレンド関係 ----
 	run.setPhase(PhaseSetup, "ユーザーとフレンド関係を作っています")
 	setupRecorder := metrics.NewRecorder(time.Now())
-	setupReport := world.Setup(ctx, client, plan, settings.SetupConcurrency, run.progress, setupRecorder)
+
+	// 対象や鍵の設定が間違っていると、準備の大半が失敗する。
+	// 何万件も送り続けないよう、失敗が多いと分かった時点で、すぐ打ち切る。
+	setupCtx, abortSetup := context.WithCancel(ctx)
+	defer abortSetup()
+	go run.abortSetupOnManyFailures(setupCtx, abortSetup)
+
+	setupReport := world.Setup(setupCtx, client, plan, settings.SetupConcurrency, run.progress, setupRecorder)
 	if ctx.Err() != nil {
 		return nil, errors.New("事前準備の途中で中断されました")
 	}
 	if setupReport.FailureRatio > settings.MaxSetupFailureRatio {
-		return nil, fmt.Errorf("事前準備の失敗が多すぎます（%.1f%%。上限 %.1f%%）。-private-key や -issuer / -audience が backend と合っているか確認してください",
-			setupReport.FailureRatio*100, settings.MaxSetupFailureRatio*100)
+		return nil, describeSetupFailure(setupReport, settings.MaxSetupFailureRatio)
 	}
 
 	// ---- 負荷 ----
@@ -242,6 +249,77 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 	run.reportDir = directory
 	run.mutex.Unlock()
 	return finalReport, nil
+}
+
+// minRequestsToJudge は、事前準備の失敗が多すぎるかを判断するのに必要な、最低限の処理数。
+// 最初の数件だけで判断して、一時的な失敗で止めてしまうのを避ける。
+const minRequestsToJudge = 50
+
+// abortSetupOnManyFailures は、事前準備の失敗の割合を見張り、上限を超えたら abort を呼んで打ち切る。
+// ctx が終わったら（事前準備が終わったら）止まる。
+func (run *Run) abortSetupOnManyFailures(ctx context.Context, abort context.CancelFunc) {
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			done, failed := world.Totals(run.progress.Snapshot())
+			if done >= minRequestsToJudge && float64(failed)/float64(done) > run.config.MaxSetupFailureRatio {
+				abort()
+				return
+			}
+		}
+	}
+}
+
+// statusHints は、事前準備で多く返ってきたステータスごとの、原因の目安。
+var statusHints = map[string]string{
+	"401": "認証に失敗しています。-private-key、-issuer、-audience が、対象の backend の設定（JWT_PUBLIC_KEY_PATH、JWT_ISSUER、JWT_AUDIENCE）と合っているか確認してください。",
+	"404": "対象が見つかりません。ユーザーの登録が失敗している（その後の操作が、登録されていないユーザーに対して行われている）可能性があります。",
+	"429": "アクセス数の制限（nginx の limit_req など）にかかっています。接続元ごとに制限する gateway（本番と同じ構成）に向けるときは、-client-ip-header CF-Connecting-IP を指定してください（指定しないと、全員が同じ接続元に見えて、すぐ制限にかかります）。本番に向けていないかも確認してください。制限が厳しいときは、-users と -friends を減らし、-setup-concurrency を小さくしてください。",
+	"500": "backend の内部エラーです。backend のログ、PostgreSQL・Redis の接続を確認してください。",
+	"502": "ゲートウェイから backend に接続できていません。backend が落ちているか、過負荷かもしれません。",
+	"503": "backend が処理できていません。過負荷、または PostgreSQL・Redis への接続の失敗が考えられます。",
+	"504": "ゲートウェイが、backend の応答を待ちきれませんでした。backend が過負荷かもしれません。",
+}
+
+// describeSetupFailure は、事前準備の失敗が多すぎたときの、エラーを作る。
+// 返ってきたステータスの内訳と、原因の目安を含める（何が起きたか、分かるようにするため）。
+func describeSetupFailure(setupReport world.SetupReport, maxRatio float64) error {
+	var message strings.Builder
+	fmt.Fprintf(&message, "事前準備の失敗が多すぎるため、中止しました（失敗 %.1f%%。上限 %.1f%%）。\n",
+		setupReport.FailureRatio*100, maxRatio*100)
+
+	overall := setupReport.Requests.Overall
+	message.WriteString("\n返ってきたステータス:\n")
+	for _, row := range report.StatusRows(overall) {
+		fmt.Fprintf(&message, "  %s  %d 件 (%.1f%%)\n", row.Label, row.Count, row.Ratio*100)
+	}
+
+	// 失敗の多いものから、原因の目安を示す。
+	message.WriteString("\n原因の目安:\n")
+	hinted := false
+	for _, row := range report.StatusRows(overall) {
+		status := strings.TrimPrefix(row.Label, "HTTP ")
+		if hint, found := statusHints[status]; found {
+			fmt.Fprintf(&message, "  ・HTTP %s: %s\n", status, hint)
+			hinted = true
+		}
+	}
+	for kind := range overall.ErrorKinds {
+		if kind == "timeout" || kind == "connection" {
+			message.WriteString("  ・通信エラー: サーバーが応答しない、または接続できません。-target と、サーバーの状態を確認してください。\n")
+			hinted = true
+			break
+		}
+	}
+	if !hinted {
+		message.WriteString("  ・対象の backend のログを確認してください。\n")
+	}
+	return errors.New(strings.TrimRight(message.String(), "\n"))
 }
 
 // buildVirtualUsers は、設計図の全ユーザーに対応する、仮想ユーザーを作る。

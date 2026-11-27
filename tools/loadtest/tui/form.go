@@ -22,7 +22,7 @@ func (model Model) viewForm() string {
 	var footer []string
 	footer = append(footer, "")
 	footer = append(footer, model.formStatusLines()...)
-	footer = append(footer, mutedStyle.Render("↑↓/Tab 移動   ←→/Space 選択   Enter 次へ   Ctrl+R 実行   Ctrl+C 終了"))
+	footer = append(footer, mutedStyle.Render("↑↓/Tab 移動   ←→/Space 選択   Ctrl+R 実行   Ctrl+S 設定を保存   Ctrl+O 設定を読み込み   Ctrl+C 終了"))
 
 	bodyHeight := max(model.height-len(header)-len(footer), 5)
 	body := model.formBody(bodyHeight)
@@ -126,7 +126,9 @@ func (model Model) formStatusLines() []string {
 	}
 
 	// 入力の問題（最大 3 件）。
-	if model.flash != "" {
+	if model.flash != "" && model.flashIsOK {
+		lines = append(lines, goodStyle.Render("✓ "+model.flash))
+	} else if model.flash != "" {
 		lines = append(lines, badStyle.Render("⚠ "+model.flash))
 	}
 	for index, problem := range model.problems {

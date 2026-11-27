@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -44,6 +45,14 @@ type Config struct {
 
 	// TokenTTL は、ツールが作るアクセストークンの有効期間。
 	TokenTTL time.Duration
+
+	// ClientIPHeader は、ユーザーごとの接続元 IP を名乗る、HTTP ヘッダーの名前（例: CF-Connecting-IP）。
+	// 空なら、何も付けない。
+	//
+	// 本番の gateway (nginx) は、このヘッダーで接続元を区別して、アクセス数を制限している。
+	// 1 台から負荷をかけると、全員が同じ接続元に見えて、すぐ制限にかかってしまう。
+	// ユーザーごとに別の IP を名乗ることで、実際の利用者のように、接続元ごとの制限がかかるようにする。
+	ClientIPHeader string
 
 	// Users は、作るモックユーザーの人数。
 	Users int
@@ -99,7 +108,8 @@ type Config struct {
 	// PrivateRadiusMeters は、プライベート範囲の半径（メートル）。
 	PrivateRadiusMeters int
 
-	// Seed は、乱数の種。同じ値なら、同じユーザー・同じフレンド関係・同じ動きになる。
+	// Seed は、乱数の種。同じ値なら、同じユーザー・同じフレンド関係・同じ動きになる（再現するための値）。
+	// 0 のときは、実行（または保存）のときに、新しく決める。
 	Seed int64
 
 	// RequestTimeout は、1 リクエストのタイムアウト。
@@ -116,6 +126,10 @@ type Config struct {
 
 	// ProgressInterval は、実行中に進捗を表示する間隔。
 	ProgressInterval time.Duration
+
+	// ConfigFile は、設定を保存・読み込みする JSON ファイルのパス。TUI の「設定ファイル」の欄で使う。
+	// -config で指定したファイルは、起動時に読み込まれる。ファイルには保存されない。
+	ConfigFile string
 }
 
 // Default は、引数を指定しなかったときの設定。
@@ -151,6 +165,7 @@ func Default() Config {
 		MaxSetupFailureRatio: 0.05,
 		OutputDir:            "loadtest-results",
 		ProgressInterval:     5 * time.Second,
+		ConfigFile:           "loadtest.json",
 	}
 }
 
@@ -168,14 +183,58 @@ func ParseDefaults(arguments []string, usageOutput io.Writer) (Config, error) {
 
 func parse(arguments []string, usageOutput io.Writer, validate bool) (Config, error) {
 	config := Default()
+
+	// 1 回目は、-config が指定されたかを調べるだけ（解析のエラーは、2 回目に、使い方と一緒に表示する）。
+	probe := Default()
+	probeFlags := newFlagSet(&probe, io.Discard)
+	_ = probeFlags.Parse(arguments)
+	probeFlags.Visit(func(option *flag.Flag) {
+		if option.Name == "config" {
+			config.ConfigFile = probe.ConfigFile
+		}
+	})
+
+	// -config で指定されたファイルがあれば、それを読み込んで、初期値にする。
+	if config.ConfigFile != Default().ConfigFile {
+		loaded, err := LoadFile(config.ConfigFile)
+		if err != nil {
+			return Config{}, err
+		}
+		config = loaded
+	}
+
+	// 2 回目は、指定された個別のオプションで、上書きする（ファイルより、個別の指定が優先）。
+	flags := newFlagSet(&config, usageOutput)
+	if err := flags.Parse(arguments); err != nil {
+		return Config{}, err
+	}
+	if flags.NArg() > 0 {
+		return Config{}, fmt.Errorf("不明な引数です: %v", flags.Args())
+	}
+
+	if validate {
+		config = config.WithSeed()
+		if err := config.Validate(); err != nil {
+			return Config{}, err
+		}
+	}
+	return config, nil
+}
+
+// newFlagSet は、設定の各項目に対応する、コマンドラインのオプションを定義する。
+// 現在の設定の値が、そのまま、各オプションの初期値になる。
+func newFlagSet(config *Config, usageOutput io.Writer) *flag.FlagSet {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
 	flags.SetOutput(usageOutput)
+
+	flags.StringVar(&config.ConfigFile, "config", config.ConfigFile, "設定を読み込む JSON ファイル (TUI の「設定の保存」で作れます。個別のオプションが優先されます)")
 
 	flags.StringVar(&config.Target, "target", config.Target, "負荷をかける backend (api) の URL")
 	flags.StringVar(&config.PrivateKeyPath, "private-key", config.PrivateKeyPath, "JWT に署名する RSA 秘密鍵 (PEM) のパス")
 	flags.StringVar(&config.Issuer, "issuer", config.Issuer, "トークンの iss (backend の JWT_ISSUER と同じにする)")
 	flags.StringVar(&config.Audience, "audience", config.Audience, "トークンの aud (backend の JWT_AUDIENCE と同じにする)")
 	flags.DurationVar(&config.TokenTTL, "token-ttl", config.TokenTTL, "モックユーザーのアクセストークンの有効期間")
+	flags.StringVar(&config.ClientIPHeader, "client-ip-header", config.ClientIPHeader, "ユーザーごとの接続元 IP を名乗るヘッダー名 (例: CF-Connecting-IP。本番と同じ gateway の、接続元ごとのアクセス制限を再現する)")
 
 	flags.IntVar(&config.Users, "users", config.Users, "作るモックユーザーの人数")
 	flags.IntVar(&config.AverageFriends, "friends", config.AverageFriends, "1 人あたりのフレンドの平均人数")
@@ -199,7 +258,7 @@ func parse(arguments []string, usageOutput io.Writer, validate bool) (Config, er
 	flags.IntVar(&config.RadiusMaxMeters, "radius-max", config.RadiusMaxMeters, "通知距離の最大 (メートル、50〜10000。最小と同じ値にすると固定)")
 	flags.IntVar(&config.PrivateRadiusMeters, "private-radius", config.PrivateRadiusMeters, "プライベート範囲の半径 (メートル、10〜5000)")
 
-	flags.Int64Var(&config.Seed, "seed", config.Seed, "乱数の種 (0 なら実行時刻。同じ値なら同じユーザー・関係・動きになる)")
+	flags.Int64Var(&config.Seed, "seed", config.Seed, "乱数の種 (0 なら新しく決める。同じ値なら同じユーザー・関係・動きになる)")
 	flags.DurationVar(&config.RequestTimeout, "timeout", config.RequestTimeout, "1 リクエストのタイムアウト")
 	flags.IntVar(&config.SetupConcurrency, "setup-concurrency", config.SetupConcurrency, "事前準備 (ユーザー登録など) の並列数")
 	flags.Float64Var(&config.MaxSetupFailureRatio, "max-setup-failure", config.MaxSetupFailureRatio, "事前準備の失敗がこの割合を超えたら中止する (0〜1)")
@@ -207,26 +266,14 @@ func parse(arguments []string, usageOutput io.Writer, validate bool) (Config, er
 	flags.StringVar(&config.OutputDir, "out", config.OutputDir, "レポートの出力先 (この下に実行ごとのフォルダを作る)")
 	flags.DurationVar(&config.ProgressInterval, "progress", config.ProgressInterval, "実行中に進捗を表示する間隔")
 
-	if err := flags.Parse(arguments); err != nil {
-		return Config{}, err
-	}
-	if flags.NArg() > 0 {
-		return Config{}, fmt.Errorf("不明な引数です: %v", flags.Args())
-	}
-
-	if validate {
-		config = config.WithSeed()
-		if err := config.Validate(); err != nil {
-			return Config{}, err
-		}
-	}
-	return config, nil
+	return flags
 }
 
-// WithSeed は、乱数の種が 0（未指定）なら、実行時刻から決めた設定を返す。
+// WithSeed は、乱数の種が 0（未指定）なら、新しく決めた種を入れた設定を返す。
+// 種は、読みやすい 9 桁以内の数にする（結果の確認や、設定ファイルへの記録で、扱いやすいように）。
 func (config Config) WithSeed() Config {
 	if config.Seed == 0 {
-		config.Seed = time.Now().UnixNano()
+		config.Seed = rand.Int64N(999_999_999) + 1
 	}
 	return config
 }
@@ -296,6 +343,7 @@ type Snapshot struct {
 	Issuer               string  `json:"issuer"`
 	Audience             string  `json:"audience"`
 	TokenTTL             string  `json:"token_ttl"`
+	ClientIPHeader       string  `json:"client_ip_header"`
 	Users                int     `json:"users"`
 	AverageFriends       int     `json:"average_friends"`
 	Interval             string  `json:"interval"`
@@ -318,7 +366,12 @@ type Snapshot struct {
 	Seed                 int64   `json:"seed"`
 	RequestTimeout       string  `json:"request_timeout"`
 	SetupConcurrency     int     `json:"setup_concurrency"`
-	OfferedRPS           float64 `json:"offered_requests_per_second"`
+	MaxSetupFailureRatio float64 `json:"max_setup_failure_ratio"`
+	OutputDir            string  `json:"output_dir"`
+	ProgressInterval     string  `json:"progress_interval"`
+
+	// OfferedRPS は、設定から計算した値。読み込むときは無視する（レポートで見るためだけの項目）。
+	OfferedRPS float64 `json:"offered_requests_per_second"`
 }
 
 // Snapshot は、レポートに残す設定の記録を作る。
@@ -329,6 +382,7 @@ func (config Config) Snapshot() Snapshot {
 		Issuer:               config.Issuer,
 		Audience:             config.Audience,
 		TokenTTL:             config.TokenTTL.String(),
+		ClientIPHeader:       config.ClientIPHeader,
 		Users:                config.Users,
 		AverageFriends:       config.AverageFriends,
 		Interval:             config.Interval.String(),
@@ -351,6 +405,9 @@ func (config Config) Snapshot() Snapshot {
 		Seed:                 config.Seed,
 		RequestTimeout:       config.RequestTimeout.String(),
 		SetupConcurrency:     config.SetupConcurrency,
+		MaxSetupFailureRatio: config.MaxSetupFailureRatio,
+		OutputDir:            config.OutputDir,
+		ProgressInterval:     config.ProgressInterval.String(),
 		OfferedRPS:           config.OfferedRequestsPerSecond(),
 	}
 }

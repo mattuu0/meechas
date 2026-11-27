@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,10 +54,14 @@ type Client struct {
 	httpClient *http.Client
 	tokens     *identity.TokenSource
 	timeout    time.Duration
+
+	// clientIPHeader は、ユーザーごとの接続元 IP を名乗るヘッダーの名前。空なら付けない。
+	clientIPHeader string
 }
 
 // NewClient は Client を作る。maxConnections は、同時につなぐ接続数の目安（ユーザー数など）。
-func NewClient(baseURL string, tokens *identity.TokenSource, timeout time.Duration, maxConnections int) *Client {
+// clientIPHeader を指定すると、ユーザーごとに別の接続元 IP を、そのヘッダーで名乗る。
+func NewClient(baseURL string, tokens *identity.TokenSource, timeout time.Duration, maxConnections int, clientIPHeader string) *Client {
 	transport := &http.Transport{
 		// 接続を使い回して、毎回の接続の確立ではなく、API の処理の負荷を測る。
 		MaxIdleConns:        maxConnections,
@@ -68,6 +74,8 @@ func NewClient(baseURL string, tokens *identity.TokenSource, timeout time.Durati
 		httpClient: &http.Client{Transport: transport},
 		tokens:     tokens,
 		timeout:    timeout,
+
+		clientIPHeader: clientIPHeader,
 	}
 }
 
@@ -113,6 +121,9 @@ func (client *Client) Do(ctx context.Context, userID string, method string, path
 		return response
 	}
 	request.Header.Set("Authorization", "Bearer "+tokenText)
+	if client.clientIPHeader != "" {
+		request.Header.Set(client.clientIPHeader, clientIPOf(userID))
+	}
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
@@ -137,7 +148,24 @@ func (client *Client) Do(ctx context.Context, userID string, method string, path
 	return response
 }
 
+// clientIPOf は、ユーザー ID から、そのユーザーの接続元 IP（10.x.y.z の、プライベートアドレス）を決める。
+// 同じユーザーは、いつも同じ IP になり、ユーザーが違えば、ほぼ必ず違う IP になる。
+func clientIPOf(userID string) string {
+	// UUID の先頭 6 桁（16 進数）を、3 バイトとして使う。
+	digits := strings.ReplaceAll(userID, "-", "")
+	if len(digits) < 6 {
+		return "10.0.0.1"
+	}
+	first, _ := strconv.ParseUint(digits[0:2], 16, 8)
+	second, _ := strconv.ParseUint(digits[2:4], 16, 8)
+	third, _ := strconv.ParseUint(digits[4:6], 16, 8)
+	return fmt.Sprintf("10.%d.%d.%d", first, second, third)
+}
+
 // Health は、対象が起動していて、疎通できるかを確認する（結果は集計しない）。
+//
+// リダイレクトは追わない。ポートを別のサービスが使っているときに、その転送先（https など）まで
+// 追いかけて、分かりにくい証明書のエラーになるのを避けて、何が返ったかをそのまま伝える。
 func (client *Client) Health(ctx context.Context) error {
 	healthCtx, cancel := context.WithTimeout(ctx, client.timeout)
 	defer cancel()
@@ -146,17 +174,26 @@ func (client *Client) Health(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	httpResponse, err := client.httpClient.Do(request)
+	healthClient := *client.httpClient
+	healthClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	httpResponse, err := healthClient.Do(request)
 	if err != nil {
 		return err
 	}
 	defer httpResponse.Body.Close()
 	_, _ = io.Copy(io.Discard, httpResponse.Body)
 
-	if httpResponse.StatusCode != http.StatusOK {
-		return errors.New("GET /health が " + httpResponse.Status + " を返しました")
+	switch {
+	case httpResponse.StatusCode == http.StatusOK:
+		return nil
+	case httpResponse.StatusCode >= 300 && httpResponse.StatusCode < 400:
+		return fmt.Errorf("GET /health が %s を返し、%s へ転送されました。"+
+			"-target のポートを、別のサービスが使っている可能性があります（meecha の backend ではないかもしれません）",
+			httpResponse.Status, httpResponse.Header.Get("Location"))
+	default:
+		return fmt.Errorf("GET /health が %s を返しました。meecha の backend の URL か確認してください", httpResponse.Status)
 	}
-	return nil
 }
 
 // classifyError は、通信エラーを、レポートに出す理由の種類に分ける。

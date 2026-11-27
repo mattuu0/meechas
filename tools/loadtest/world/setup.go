@@ -173,17 +173,23 @@ func Setup(ctx context.Context, client *target.Client, plan Plan, concurrency in
 	return report
 }
 
-// failureRatio は、事前準備全体の、失敗の割合を返す。
+// failureRatio は、事前準備全体の、処理した数に対する、失敗の割合を返す。
+// 途中で打ち切ったときも、そこまでの結果で、意味のある値になる。
 func failureRatio(stages []StageProgress) float64 {
-	var total, failed int
-	for _, stage := range stages {
-		total += stage.Total
-		failed += stage.Failed
-	}
-	if total == 0 {
+	done, failed := Totals(stages)
+	if done == 0 {
 		return 0
 	}
-	return float64(failed) / float64(total)
+	return float64(failed) / float64(done)
+}
+
+// Totals は、事前準備全体で、処理した数と、そのうちの失敗の数を返す。
+func Totals(stages []StageProgress) (done int, failed int) {
+	for _, stage := range stages {
+		done += stage.Done()
+		failed += stage.Failed
+	}
+	return done, failed
 }
 
 // classify は、レスポンスの結果を、「新しく作れた」「作成済み」「失敗」に分ける。

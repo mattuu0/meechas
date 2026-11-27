@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -47,7 +48,8 @@ type Model struct {
 	settings    config.Config // 入力から作った設定
 	fieldErrors map[int]string
 	problems    []string
-	flash       string // 実行しようとして止められたときなどの、一時的なメッセージ
+	flash       string // 実行を止められたときや、保存・読み込みの結果などの、一時的なメッセージ
+	flashIsOK   bool   // flash が、成功のお知らせか（false なら、エラー）
 
 	// ---- 実行 ----
 	newRun     func(config.Config) *runner.Run
@@ -163,13 +165,17 @@ func (model Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 
 // updateForm は、設定フォームでのキー入力を処理する。
 func (model Model) updateForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
-	model.flash = ""
+	model.flash, model.flashIsOK = "", false
 
 	switch key.String() {
 	case "ctrl+c":
 		return model, tea.Quit
 	case "ctrl+r":
 		return model.start()
+	case "ctrl+s":
+		return model.saveSettings(), nil
+	case "ctrl+o":
+		return model.loadSettings(), nil
 	case "up", "shift+tab":
 		model.focus(model.cursor - 1)
 		return model, nil
@@ -206,6 +212,47 @@ func (model Model) updateForm(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	model.texts[model.cursor] = model.input.Value()
 	model.recompute()
 	return model, command
+}
+
+// saveSettings は、いまの設定を、「設定ファイル」の欄のパスに、JSON で保存する。
+func (model Model) saveSettings() Model {
+	if len(model.fieldErrors) > 0 {
+		model.flash = "入力に問題があるため、保存できません。赤い項目を直してください"
+		return model
+	}
+	saved, err := config.SaveFile(model.settings.ConfigFile, model.settings)
+	if err != nil {
+		model.flash = "保存できませんでした: " + err.Error()
+		return model
+	}
+
+	// 種が自動 (0) だったときは、保存時に決めた種が入っている。
+	// フォームにも反映して、そのまま実行すれば、保存したファイルと同じ条件になるようにする。
+	for index, item := range model.fields {
+		model.texts[index] = item.read(saved)
+	}
+	model.recompute()
+	model.focus(model.cursor)
+	model.flash, model.flashIsOK = fmt.Sprintf("保存しました: %s （乱数の種 %d）", saved.ConfigFile, saved.Seed), true
+	return model
+}
+
+// loadSettings は、「設定ファイル」の欄のパスから、設定を読み込んで、すべての欄に反映する。
+func (model Model) loadSettings() Model {
+	loaded, err := config.LoadFile(model.settings.ConfigFile)
+	if err != nil {
+		model.flash = err.Error()
+		return model
+	}
+
+	model.initial = loaded
+	for index, item := range model.fields {
+		model.texts[index] = item.read(loaded)
+	}
+	model.recompute()
+	model.focus(model.cursor) // 選択中の欄の表示を、読み込んだ値に更新する
+	model.flash, model.flashIsOK = "読み込みました: "+loaded.ConfigFile, true
+	return model
 }
 
 // cycle は、選択肢の中で、いまの値から direction（+1 か -1）だけ動いた値を返す。端はつながっている。

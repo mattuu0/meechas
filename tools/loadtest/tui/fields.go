@@ -66,6 +66,9 @@ func buildFields() []field {
 		textField("対象と認証", "audience", "トークンの aud。backend の JWT_AUDIENCE と同じにします",
 			func(settings *config.Config) *string { return &settings.Audience }),
 
+		textField("対象と認証", "接続元 IP のヘッダー", "ユーザーごとに別の接続元 IP を名乗るヘッダー名。例: CF-Connecting-IP (本番と同じ gateway の、接続元ごとのアクセス制限を再現する)。空なら付けない",
+			func(settings *config.Config) *string { return &settings.ClientIPHeader }),
+
 		// ---- 負荷 ----
 		intField("負荷", "ユーザー数", "作るモックユーザーの人数 (2〜99999)",
 			func(settings *config.Config) *int { return &settings.Users }),
@@ -111,13 +114,17 @@ func buildFields() []field {
 			func(settings *config.Config) *int { return &settings.PrivateRadiusMeters }),
 
 		// ---- その他 ----
-		seedField("その他", "乱数の種", "0 なら実行ごとに自動。同じ値なら、同じユーザー・フレンド関係・動きになり、結果を比べやすくなります"),
+		seedField("その他", "乱数の種", "0 なら実行のたびに、新しく決めます。同じ値なら、同じユーザー・フレンド関係・動きになります。設定を保存すると、決まった値がファイルに書かれます"),
 		durationField("その他", "タイムアウト", "1 リクエストのタイムアウト",
 			func(settings *config.Config) *time.Duration { return &settings.RequestTimeout }),
 		intField("その他", "事前準備の並列数", "ユーザー登録などを、同時にいくつ行うか",
 			func(settings *config.Config) *int { return &settings.SetupConcurrency }),
 		textField("その他", "レポートの出力先", "この下に、実行ごとのフォルダを作ります",
 			func(settings *config.Config) *string { return &settings.OutputDir }),
+
+		// ---- 設定ファイル ----
+		textField("設定ファイル", "ファイルのパス", "Ctrl+S で、いまの設定をこの JSON ファイルに保存 / Ctrl+O で、このファイルから読み込み",
+			func(settings *config.Config) *string { return &settings.ConfigFile }),
 	}
 }
 
