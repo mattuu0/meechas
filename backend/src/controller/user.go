@@ -34,6 +34,7 @@ func NewUserController(userService *service.UserService) *UserController {
 func (userController *UserController) Register(group *echo.Group) {
 	group.POST("/user/me", userController.RegisterProfile)
 	group.GET("/user/me", userController.Get)
+	group.PUT("/user/me", userController.UpdateProfile)
 }
 
 // registerRequest は、プロフィール登録のリクエスト本文。
@@ -53,6 +54,20 @@ func (userController *UserController) RegisterProfile(echoCtx echo.Context) erro
 		return err
 	}
 	return echoCtx.JSON(http.StatusCreated, newUserResponse(*user))
+}
+
+// UpdateProfile は PUT /user/me の処理。自分のユーザー名を変更する。
+func (userController *UserController) UpdateProfile(echoCtx echo.Context) error {
+	var request registerRequest
+	if err := bindBody(echoCtx, &request); err != nil {
+		return err
+	}
+
+	user, err := userController.userService.UpdateUsername(echoCtx.Request().Context(), middlewares.UserID(echoCtx), request.Username)
+	if err != nil {
+		return err
+	}
+	return echoCtx.JSON(http.StatusOK, newUserResponse(*user))
 }
 
 // Get は GET /user/me の処理。自分のプロフィールを返す。

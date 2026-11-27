@@ -36,6 +36,21 @@ func (fake *fakeUserRepository) FindByID(ctx context.Context, userID string) (*m
 	return &user, nil
 }
 
+func (fake *fakeUserRepository) UpdateUsername(ctx context.Context, userID string, username string) (*model.User, error) {
+	user, found := fake.users[userID]
+	if !found {
+		return nil, model.ErrNotFound
+	}
+	for _, existing := range fake.users {
+		if existing.ID != userID && existing.Username == username {
+			return nil, model.ErrConflict
+		}
+	}
+	user.Username = username
+	fake.users[userID] = user
+	return &user, nil
+}
+
 func (fake *fakeUserRepository) FindByIDs(ctx context.Context, userIDs []string) ([]model.User, error) {
 	users := []model.User{}
 	for _, userID := range userIDs {

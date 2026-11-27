@@ -14,6 +14,10 @@ type UserRepository interface {
 	// Create はユーザーを作成する。ID かユーザー名が重複していたら model.ErrConflict を返す。
 	Create(ctx context.Context, user *model.User) error
 
+	// UpdateUsername は自分のユーザー名を変更する。他のユーザーと重複していたら model.ErrConflict、
+	// ユーザーがいなければ model.ErrNotFound を返す。
+	UpdateUsername(ctx context.Context, userID string, username string) (*model.User, error)
+
 	// FindByID は ID でユーザーを 1 人取得する。いなければ model.ErrNotFound を返す。
 	FindByID(ctx context.Context, userID string) (*model.User, error)
 
@@ -41,6 +45,20 @@ func (repo *userRepository) Create(ctx context.Context, user *model.User) error 
 		return model.ErrConflict
 	}
 	return err
+}
+
+func (repo *userRepository) UpdateUsername(ctx context.Context, userID string, username string) (*model.User, error) {
+	result := repo.database.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Update("username", username)
+	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
+		return nil, model.ErrConflict
+	}
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, model.ErrNotFound
+	}
+	return repo.FindByID(ctx, userID)
 }
 
 func (repo *userRepository) FindByID(ctx context.Context, userID string) (*model.User, error) {

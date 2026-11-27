@@ -36,3 +36,38 @@ func TestUserService_Register(test *testing.T) {
 		}
 	})
 }
+
+// TestUserService_UpdateUsername は、ユーザー名変更の検証と重複の扱いを確認する。
+func TestUserService_UpdateUsername(test *testing.T) {
+	ctx := context.Background()
+
+	test.Run("変更できる", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository(model.User{ID: aliceID, Username: "alice"}))
+		user, err := service.UpdateUsername(ctx, aliceID, "alice_new")
+		if err != nil || user.Username != "alice_new" {
+			test.Errorf("変更できることを期待しましたが、%+v / %v でした", user, err)
+		}
+	})
+
+	test.Run("不正なユーザー名はエラー", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository(model.User{ID: aliceID, Username: "alice"}))
+		if _, err := service.UpdateUsername(ctx, aliceID, "a"); !errors.Is(err, model.ErrInvalidArgument) {
+			test.Errorf("ErrInvalidArgument を期待しましたが、%v でした", err)
+		}
+	})
+
+	test.Run("使用済みのユーザー名はエラー", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository(
+			model.User{ID: aliceID, Username: "alice"}, model.User{ID: bobID, Username: "taken"}))
+		if _, err := service.UpdateUsername(ctx, aliceID, "taken"); !errors.Is(err, model.ErrConflict) {
+			test.Errorf("ErrConflict を期待しましたが、%v でした", err)
+		}
+	})
+
+	test.Run("未登録のユーザーはエラー", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository())
+		if _, err := service.UpdateUsername(ctx, aliceID, "alice"); !errors.Is(err, model.ErrNotFound) {
+			test.Errorf("ErrNotFound を期待しましたが、%v でした", err)
+		}
+	})
+}

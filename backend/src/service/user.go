@@ -39,6 +39,19 @@ func (service *UserService) Register(ctx context.Context, userID string, usernam
 	return user, nil
 }
 
+// UpdateUsername は、自分のユーザー名を変更する。
+func (service *UserService) UpdateUsername(ctx context.Context, userID string, username string) (*model.User, error) {
+	if !usernamePattern.MatchString(username) {
+		return nil, model.NewInvalidArgument("username は英数字とアンダースコアの 3〜20 文字で指定してください")
+	}
+
+	user, err := service.userRepository.UpdateUsername(ctx, userID, username)
+	if errors.Is(err, model.ErrConflict) {
+		return nil, model.NewConflict("そのユーザー名は使われています")
+	}
+	return user, err
+}
+
 // Get は、ユーザー自身のプロフィールを取得する。
 func (service *UserService) Get(ctx context.Context, userID string) (*model.User, error) {
 	return service.userRepository.FindByID(ctx, userID)

@@ -117,6 +117,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+    put:
+      tags: [user]
+      summary: ユーザー名を変更
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+                  pattern: "^[a-zA-Z0-9_]{3,20}$"
+                  description: 英数字とアンダースコアの 3〜20 文字
+                  example: alice
+      responses:
+        "200":
+          description: 変更後のプロフィール
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: ユーザー名が使われている
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     get:
       tags: [user]
       summary: 自分のプロフィールを取得
