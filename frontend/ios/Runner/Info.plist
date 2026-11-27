@@ -70,6 +70,18 @@
 	<string>近くにいるフレンドを地図に表示するために、現在地を使います。</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>アプリを閉じていても、フレンドが近くに来たときにお知らせするために、現在地を使います。</string>
+	<!-- Google ログインの結果を受け取る URL スキーム (GoogleService-Info.plist の REVERSED_CLIENT_ID) -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.55516523485-ej77gclgl37p4hgeqdmm2pee8akpk971</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

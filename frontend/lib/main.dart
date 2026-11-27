@@ -117,12 +117,13 @@ Future<void> main() async {
 
 /// 位置情報の監視と通知を開始する。
 ///
-/// Android では、許可のダイアログを同時に 2 つ出せない（片方が無視される）ので、
-/// 位置情報の許可を先に済ませてから、通知の許可を求める。
+/// 許可のダイアログは同時に 2 つ出せない（片方が無視される）ので、await で 1 つずつ済ませる。
+/// 通知の許可を先に求めるのは、iOS で位置情報の許可の流れが止まっても、通知の許可を必ず求めるため。
 Future<void> _startMonitoring(
   LocationMonitor locationMonitor,
   NotificationService notificationService,
 ) async {
-  await locationMonitor.start();
+  // Android 13 以降は、位置情報のフォアグラウンドサービスの通知を出すためにも、通知の許可が必要。
   await notificationService.requestPermission();
+  await locationMonitor.start();
 }
