@@ -37,6 +37,31 @@ meecha/
     └── src/                 # backend と同じ層構成
 ```
 
+## 公開（https://meecha.mattuu.com）
+
+Cloudflare Tunnel 経由で公開する。サーバーのポートはどこにも公開せず、ルーターの設定も不要。
+本番用の構成は `docker-compose.prod.yml`（開発用の `docker-compose.yml` とは別）。
+
+```
+アプリ ─https→ Cloudflare ─Tunnel→ cloudflared ─→ gateway (nginx) ─┬ /auth/* → auth
+                                                                   └ それ以外 → api
+```
+
+1. Cloudflare Zero Trust で Tunnel を作り、トークンを `.env` の `CLOUDFLARE_TUNNEL_TOKEN` に書く
+2. Tunnel の Public Hostname を、`meecha.mattuu.com` → `http://gateway:80` にする
+3. `.env` に `FIREBASE_PROJECT_ID` を設定する（必須）。**`AUTH_DEV_MODE` と `CORS_ALLOW_ORIGINS` は書かない**
+4. `task keys` で鍵を作り、`docker compose -f docker-compose.prod.yml up -d --build` で起動する
+
+セキュリティ上の注意:
+
+- 開発用ログイン（`AUTH_DEV_MODE`）は、誰でも他人になりすませる。公開サーバーでは使わない。
+  本番用の構成では `APP_ENV=production` を設定していて、有効なままだと auth が起動を拒否する
+- nginx でアクセス数を制限している（ログイン: 1 秒に 2 回、それ以外: 1 秒に 20 回まで）
+- `POSTGRES_PASSWORD` と `REDIS_PASSWORD` は、長いランダムな値にする（`openssl rand -hex 24`）。
+  すでに作ったデータベースのパスワードは `.env` を変えても変わらないので、データを消してよければ
+  `docker compose down -v` で作り直し、残すなら `ALTER USER` で変更する
+- 本番用の構成は、postgres と redis のポートを公開しない。開発用の `docker-compose.yml` は公開するので、公開サーバーでは使わない
+
 ## セットアップ
 
 ### 必要なもの

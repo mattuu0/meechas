@@ -37,6 +37,8 @@ services:
       JWT_PUBLIC_KEY_PATH: /keys/public.pem
       JWT_ISSUER: meecha-auth
       JWT_AUDIENCE: meecha-api
+      # デバッグ画面 (tools/debug) からブラウザで呼ぶときだけ .env に設定する
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
     ports:
       - "${API_PORT}:8080"
     volumes:
@@ -60,9 +62,11 @@ services:
       JWT_ISSUER: meecha-auth
       JWT_AUDIENCE: meecha-api
       ACCESS_TOKEN_TTL_MINUTES: 60
-      AUTH_DEV_MODE: "true"
+      # 開発用ログイン（誰でも他人になりすませる）。ローカル開発で必要なときだけ .env で true にする。公開サーバーでは設定しない。
+      AUTH_DEV_MODE: ${AUTH_DEV_MODE:-false}
       # Firebase でログインする場合に、プロジェクト ID を .env に設定する (空なら firebase プロバイダーは無効)
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-}
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-}
     ports:
       - "${AUTH_PORT}:8081"
     volumes:

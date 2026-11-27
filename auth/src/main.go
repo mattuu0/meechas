@@ -53,6 +53,9 @@ func main() {
 
 	// 開発用プロバイダー。
 	if os.Getenv("AUTH_DEV_MODE") == "true" {
+		if os.Getenv("APP_ENV") == "production" {
+			log.Fatal("APP_ENV=production では AUTH_DEV_MODE を有効にできません（誰でも他人になりすませるため）")
+		}
 		log.Println("警告: AUTH_DEV_MODE が有効です。誰でも他人になりすませるので、本番では使わないでください")
 		providers["dev"] = &service.DevProvider{}
 	}

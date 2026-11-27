@@ -43,7 +43,7 @@ func main() {
 		log.Fatalf("マイグレーションに失敗しました: %v", err)
 	}
 
-	redisClient := redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR")})
+	redisClient := redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR"), Password: os.Getenv("REDIS_PASSWORD")})
 
 	publicKey, err := loadPublicKey(os.Getenv("JWT_PUBLIC_KEY_PATH"))
 	if err != nil {
