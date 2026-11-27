@@ -5,3 +5,6 @@ keys/
 xcuserdata/
 *.xcuserstate
 .DS_Store
+
+# macOS が作るメタ情報のファイル (._ファイル名)
+._*
