@@ -7,6 +7,7 @@ import '../components/friend_map_pin.dart';
 import '../components/gradient_overlays.dart';
 import '../components/map_tile_layer.dart';
 import '../components/svg_icon.dart';
+import '../components/user_location_marker.dart';
 import '../controller/nearby_friend_controller.dart';
 import '../service/location_provider.dart';
 
@@ -103,6 +104,7 @@ class _MapViewState extends State<MapView> {
               listenable: Listenable.merge([
                 _nearbyController,
                 _nearbyController.userLocation,
+                _nearbyController.heading,
               ]),
               builder: (context, child) =>
                   MarkerLayer(markers: _buildMarkers()),
@@ -123,7 +125,7 @@ class _MapViewState extends State<MapView> {
     );
   }
 
-  /// 自分と、近くにいるフレンドのピン。ピンの先端が、その場所を指すようにする。
+  /// 自分（向いている方向を指す矢印）と、近くにいるフレンドのピン。フレンドのピンは先端がその場所を指す。
   List<Marker> _buildMarkers() {
     final GeoPoint? userLocation = _nearbyController.userLocation.value;
     return [
@@ -138,10 +140,10 @@ class _MapViewState extends State<MapView> {
       if (userLocation != null)
         Marker(
           point: LatLng(userLocation.latitude, userLocation.longitude),
-          width: 50,
-          height: 50,
-          alignment: Alignment.topCenter,
-          child: const SvgIcon('user_map_pin'),
+          width: UserLocationMarker.size,
+          height: UserLocationMarker.size,
+          // 矢印は丸の中心が現在地。向いている方向へ回す。
+          child: UserLocationMarker(heading: _nearbyController.heading.value),
         ),
     ];
   }

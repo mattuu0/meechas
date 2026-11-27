@@ -21,6 +21,7 @@ import 'repository/user_repository.dart';
 import 'service/auth_gateway.dart';
 import 'service/dev_auth_gateway.dart';
 import 'service/firebase_auth_gateway.dart';
+import 'service/heading_provider.dart';
 import 'service/location_monitor.dart';
 import 'service/location_provider.dart';
 import 'service/notification_service.dart';
@@ -102,7 +103,10 @@ Future<void> main() async {
           create: (context) => FriendController(friendRepository),
         ),
         ChangeNotifierProvider<NearbyFriendController>(
-          create: (context) => NearbyFriendController(locationMonitor),
+          create: (context) => NearbyFriendController(
+            locationMonitor,
+            headingProvider: CompassHeadingProvider(),
+          ),
         ),
         Provider<SettingRepository>.value(value: settingRepository),
       ],

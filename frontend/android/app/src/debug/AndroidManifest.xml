@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- ローカルの backend (http) につなぐため、デバッグビルドだけ平文通信を許可する。リリースは https のみ。 -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

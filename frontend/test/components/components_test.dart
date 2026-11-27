@@ -6,11 +6,26 @@ import 'package:meecha/components/app_toggle.dart';
 import 'package:meecha/components/friend_tab_frame.dart';
 import 'package:meecha/components/user_avatar.dart';
 import 'package:meecha/components/user_card.dart';
+import 'package:meecha/components/user_location_marker.dart';
 import 'package:meecha/components/wheel_dialog.dart';
 
 import '../widget_helpers.dart';
 
 void main() {
+  group('UserLocationMarker', () {
+    testWidgets('方角があるときは、向きを示す扇形を表示する', (tester) async {
+      await pumpScreen(tester, const UserLocationMarker(heading: 90));
+
+      expect(find.byKey(const Key('user_heading_cone')), findsOneWidget);
+    });
+
+    testWidgets('方角が分からないときは、扇形を出さず丸だけを表示する', (tester) async {
+      await pumpScreen(tester, const UserLocationMarker());
+
+      expect(find.byKey(const Key('user_heading_cone')), findsNothing);
+    });
+  });
+
   group('UserAvatar', () {
     testWidgets('名前の頭文字を大文字で表示する', (tester) async {
       await pumpScreen(tester, const UserAvatar(name: 'alice'));
