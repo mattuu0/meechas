@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,21 @@ const (
 	// LayoutFriendGroups は、近くにいる人同士をフレンドにする。フレンドが実際に近くにいるので、近くのフレンドを探す処理が重くなる。
 	LayoutFriendGroups = "friend-groups"
 )
+
+// 事前準備（ユーザーやフレンド関係の登録）の方法。
+const (
+	// SetupAPI は、backend の API を通して登録する。本番と同じ経路で確実だが、人数やフレンドが多いと、とても時間がかかる。
+	SetupAPI = "api"
+
+	// SetupDatabase は、PostgreSQL に直接書き込む。API を通さないので、桁違いに速い。
+	// 負荷テスト用の環境（ステージングなど）で、大量のデータを用意するときに使う。
+	SetupDatabase = "db"
+)
+
+// SetupModes は、選べる事前準備の方法の一覧。
+func SetupModes() []string {
+	return []string{SetupAPI, SetupDatabase}
+}
 
 // Layouts は、選べる配置の一覧。
 func Layouts() []string {
@@ -115,7 +131,19 @@ type Config struct {
 	// RequestTimeout は、1 リクエストのタイムアウト。
 	RequestTimeout time.Duration
 
-	// SetupConcurrency は、事前準備（ユーザー登録など）の並列数。
+	// SetupMode は、事前準備の方法（api か db）。
+	SetupMode string
+
+	// DatabaseURL は、SetupMode が db のときの、PostgreSQL の接続先（例: postgres://user:pass@localhost:5432/meecha）。
+	// パスワードを含むので、設定ファイルやレポートには書き出さない。-database-url か、環境変数 LOADTEST_DATABASE_URL で渡す。
+	DatabaseURL string
+
+	// SnapshotFile は、事前準備した状態を保存する SQL ファイルのパス（空なら使わない）。
+	// ファイルがなければ、準備して、その状態を保存する。ファイルがあれば、準備をスキップして、復元する。
+	// 保存・復元には、DatabaseURL が必要。
+	SnapshotFile string
+
+	// SetupConcurrency は、事前準備（API 経由のとき）の並列数。
 	SetupConcurrency int
 
 	// MaxSetupFailureRatio は、事前準備の失敗がこの割合を超えたら、負荷をかけずに中止する（0〜1）。
@@ -161,6 +189,8 @@ func Default() Config {
 		PrivateRadiusMeters:  200,
 		Seed:                 0, // 0 のときは、実行時刻から決める
 		RequestTimeout:       10 * time.Second,
+		SetupMode:            SetupAPI,
+		DatabaseURL:          os.Getenv("LOADTEST_DATABASE_URL"),
 		SetupConcurrency:     20,
 		MaxSetupFailureRatio: 0.05,
 		OutputDir:            "loadtest-results",
@@ -260,7 +290,10 @@ func newFlagSet(config *Config, usageOutput io.Writer) *flag.FlagSet {
 
 	flags.Int64Var(&config.Seed, "seed", config.Seed, "乱数の種 (0 なら新しく決める。同じ値なら同じユーザー・関係・動きになる)")
 	flags.DurationVar(&config.RequestTimeout, "timeout", config.RequestTimeout, "1 リクエストのタイムアウト")
-	flags.IntVar(&config.SetupConcurrency, "setup-concurrency", config.SetupConcurrency, "事前準備 (ユーザー登録など) の並列数")
+	flags.StringVar(&config.SetupMode, "setup", config.SetupMode, "事前準備の方法 (api=API 経由 / db=PostgreSQL に直接書き込む。db は桁違いに速い)")
+	flags.StringVar(&config.DatabaseURL, "database-url", config.DatabaseURL, "-setup db のときの、PostgreSQL の接続先 (環境変数 LOADTEST_DATABASE_URL でも渡せる。設定ファイルには保存されない)")
+	flags.StringVar(&config.SnapshotFile, "snapshot", config.SnapshotFile, "事前準備した状態を保存する SQL ファイル (.gz なら圧縮)。なければ準備して保存し、あれば準備をスキップして復元する。-database-url が必要")
+	flags.IntVar(&config.SetupConcurrency, "setup-concurrency", config.SetupConcurrency, "API 経由の事前準備の並列数 (大きくしすぎると、サーバーの DB 接続が尽きる)")
 	flags.Float64Var(&config.MaxSetupFailureRatio, "max-setup-failure", config.MaxSetupFailureRatio, "事前準備の失敗がこの割合を超えたら中止する (0〜1)")
 
 	flags.StringVar(&config.OutputDir, "out", config.OutputDir, "レポートの出力先 (この下に実行ごとのフォルダを作る)")
@@ -317,6 +350,12 @@ func (config Config) Validate() error {
 	check(inRange(config.PrivateRangeRatio), "-private-ratio は 0〜1 にしてください")
 	check(inRange(config.MaxSetupFailureRatio), "-max-setup-failure は 0〜1 にしてください")
 
+	check(slices.Contains(SetupModes(), config.SetupMode), "-setup は "+strings.Join(SetupModes(), " / ")+" のどちらかにしてください")
+	hasDatabaseURL := strings.HasPrefix(config.DatabaseURL, "postgres://") || strings.HasPrefix(config.DatabaseURL, "postgresql://")
+	check(config.SetupMode != SetupDatabase || hasDatabaseURL,
+		"-setup db のときは、-database-url (または環境変数 LOADTEST_DATABASE_URL) に、postgres:// で始まる接続先を指定してください")
+	check(config.SnapshotFile == "" || hasDatabaseURL,
+		"-snapshot を使うときは、-database-url (または環境変数 LOADTEST_DATABASE_URL) に、postgres:// で始まる接続先を指定してください")
 	check(config.RequestTimeout > 0, "-timeout は 0 より大きくしてください")
 	check(config.SetupConcurrency >= 1, "-setup-concurrency は 1 以上にしてください")
 	check(config.OutputDir != "", "-out を指定してください")
@@ -365,6 +404,8 @@ type Snapshot struct {
 	SetRadius            bool    `json:"set_radius"`
 	Seed                 int64   `json:"seed"`
 	RequestTimeout       string  `json:"request_timeout"`
+	SetupMode            string  `json:"setup_mode"`
+	SnapshotFile         string  `json:"snapshot_file"`
 	SetupConcurrency     int     `json:"setup_concurrency"`
 	MaxSetupFailureRatio float64 `json:"max_setup_failure_ratio"`
 	OutputDir            string  `json:"output_dir"`
@@ -404,6 +445,8 @@ func (config Config) Snapshot() Snapshot {
 		SetRadius:            config.SetRadius,
 		Seed:                 config.Seed,
 		RequestTimeout:       config.RequestTimeout.String(),
+		SetupMode:            config.SetupMode,
+		SnapshotFile:         config.SnapshotFile,
 		SetupConcurrency:     config.SetupConcurrency,
 		MaxSetupFailureRatio: config.MaxSetupFailureRatio,
 		OutputDir:            config.OutputDir,

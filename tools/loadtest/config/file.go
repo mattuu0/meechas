@@ -103,6 +103,8 @@ func (snapshot Snapshot) toConfig() (Config, error) {
 	settings.PrivateRangeRatio = snapshot.PrivateRangeRatio
 	settings.SetRadius = snapshot.SetRadius
 	settings.Seed = snapshot.Seed
+	settings.SetupMode = snapshot.SetupMode
+	settings.SnapshotFile = snapshot.SnapshotFile
 	settings.SetupConcurrency = snapshot.SetupConcurrency
 	settings.MaxSetupFailureRatio = snapshot.MaxSetupFailureRatio
 	settings.OutputDir = snapshot.OutputDir

@@ -60,15 +60,20 @@ const (
 )
 
 func (progress *Progress) add(stage int, result outcome) {
+	progress.addCount(stage, result, 1)
+}
+
+// addCount は、結果を、count 件分まとめて数える（DB へのまとめて書き込みで使う）。
+func (progress *Progress) addCount(stage int, result outcome, count int) {
 	progress.mutex.Lock()
 	defer progress.mutex.Unlock()
 	switch result {
 	case outcomeSucceeded:
-		progress.stages[stage].Succeeded++
+		progress.stages[stage].Succeeded += count
 	case outcomeAlreadyDone:
-		progress.stages[stage].AlreadyDone++
+		progress.stages[stage].AlreadyDone += count
 	default:
-		progress.stages[stage].Failed++
+		progress.stages[stage].Failed += count
 	}
 }
 

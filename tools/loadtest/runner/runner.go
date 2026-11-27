@@ -178,20 +178,9 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 
 	// ---- 事前準備: ユーザー、設定、フレンド関係 ----
 	run.setPhase(PhaseSetup, "ユーザーとフレンド関係を作っています")
-	setupRecorder := metrics.NewRecorder(time.Now())
-
-	// 対象や鍵の設定が間違っていると、準備の大半が失敗する。
-	// 何万件も送り続けないよう、失敗が多いと分かった時点で、すぐ打ち切る。
-	setupCtx, abortSetup := context.WithCancel(ctx)
-	defer abortSetup()
-	go run.abortSetupOnManyFailures(setupCtx, abortSetup)
-
-	setupReport := world.Setup(setupCtx, client, plan, settings.SetupConcurrency, run.progress, setupRecorder)
-	if ctx.Err() != nil {
-		return nil, errors.New("事前準備の途中で中断されました")
-	}
-	if setupReport.FailureRatio > settings.MaxSetupFailureRatio {
-		return nil, describeSetupFailure(setupReport, settings.MaxSetupFailureRatio)
+	setupReport, err := run.setup(ctx, client, plan)
+	if err != nil {
+		return nil, err
 	}
 
 	// ---- 負荷 ----
@@ -249,6 +238,65 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 	run.reportDir = directory
 	run.mutex.Unlock()
 	return finalReport, nil
+}
+
+// setup は、事前準備を行う。スナップショットが指定されていれば、あるときは復元（準備のスキップ）、
+// ないときは、準備してから保存する。
+func (run *Run) setup(ctx context.Context, client *target.Client, plan world.Plan) (world.SetupReport, error) {
+	settings := run.config
+	if settings.SnapshotFile == "" {
+		return run.prepare(ctx, client, plan)
+	}
+
+	fingerprint := world.Fingerprint(settings)
+	if world.SnapshotExists(settings.SnapshotFile) {
+		run.setPhase(PhaseSetup, "スナップショットから復元しています（準備はスキップ）")
+		report, err := world.RestoreSnapshot(ctx, settings.DatabaseURL, settings.SnapshotFile, fingerprint, run.progress)
+		if ctx.Err() != nil {
+			return report, errors.New("事前準備の途中で中断されました")
+		}
+		return report, err
+	}
+
+	report, err := run.prepare(ctx, client, plan)
+	if err != nil {
+		return report, err
+	}
+	run.setPhase(PhaseSetup, "スナップショットを保存しています")
+	if err := world.WriteSnapshot(ctx, settings.DatabaseURL, settings.SnapshotFile, plan, fingerprint, run.progress); err != nil {
+		return report, fmt.Errorf("スナップショットを保存できません: %w", err)
+	}
+	report.Stages = run.progress.Snapshot()
+	return report, nil
+}
+
+// prepare は、設定された方法（API 経由、または DB に直接）で、ユーザーやフレンド関係を作る。
+func (run *Run) prepare(ctx context.Context, client *target.Client, plan world.Plan) (world.SetupReport, error) {
+	settings := run.config
+
+	// DB に直接書き込む。API を通さないので、桁違いに速い。
+	if settings.SetupMode == config.SetupDatabase {
+		setupReport, err := world.SetupDatabase(ctx, settings.DatabaseURL, plan, run.progress)
+		if ctx.Err() != nil {
+			return setupReport, errors.New("事前準備の途中で中断されました")
+		}
+		return setupReport, err
+	}
+
+	// API 経由。対象や鍵の設定が間違っていると、準備の大半が失敗する。
+	// 何万件も送り続けないよう、失敗が多いと分かった時点で、すぐ打ち切る。
+	setupCtx, abortSetup := context.WithCancel(ctx)
+	defer abortSetup()
+	go run.abortSetupOnManyFailures(setupCtx, abortSetup)
+
+	setupReport := world.Setup(setupCtx, client, plan, settings.SetupConcurrency, run.progress, metrics.NewRecorder(time.Now()))
+	if ctx.Err() != nil {
+		return setupReport, errors.New("事前準備の途中で中断されました")
+	}
+	if setupReport.FailureRatio > settings.MaxSetupFailureRatio {
+		return setupReport, describeSetupFailure(setupReport, settings.MaxSetupFailureRatio)
+	}
+	return setupReport, nil
 }
 
 // minRequestsToJudge は、事前準備の失敗が多すぎるかを判断するのに必要な、最低限の処理数。

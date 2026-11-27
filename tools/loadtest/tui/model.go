@@ -244,6 +244,8 @@ func (model Model) loadSettings() Model {
 		model.flash = err.Error()
 		return model
 	}
+	// データベースの URL は、設定ファイルに保存しない（パスワードを含むため）。入力済みの値を、そのまま残す。
+	loaded.DatabaseURL = model.settings.DatabaseURL
 
 	model.initial = loaded
 	for index, item := range model.fields {

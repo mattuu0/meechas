@@ -69,6 +69,15 @@ func buildFields() []field {
 		textField("対象と認証", "接続元 IP のヘッダー", "ユーザーごとに別の接続元 IP を名乗るヘッダー名。例: CF-Connecting-IP (本番と同じ gateway の、接続元ごとのアクセス制限を再現する)。空なら付けない",
 			func(settings *config.Config) *string { return &settings.ClientIPHeader }),
 
+		// ---- 事前準備 ----
+		choiceField("事前準備", "事前準備の方法", "api: API 経由 (本番と同じ経路だが、人数とフレンドが多いと、とても遅い) / db: PostgreSQL に直接書き込む (桁違いに速い。負荷テスト用の環境向け)",
+			config.SetupModes(), func(settings *config.Config) *string { return &settings.SetupMode }),
+		enabledWhen(textField("事前準備", "データベースの URL", "事前準備の方法が db のとき。例: postgres://meecha:パスワード@localhost:15433/meecha?sslmode=disable。パスワードを含むので、設定ファイルには保存されません",
+			func(settings *config.Config) *string { return &settings.DatabaseURL }), func(settings config.Config) bool { return settings.SetupMode == config.SetupDatabase }),
+
+		textField("事前準備", "スナップショットのファイル", "準備した状態を保存する SQL ファイル (.gz なら圧縮)。ファイルがなければ、準備して保存し、あれば、準備をスキップして復元します。空なら使いません。データベースの URL が必要",
+			func(settings *config.Config) *string { return &settings.SnapshotFile }),
+
 		// ---- 負荷 ----
 		intField("負荷", "ユーザー数", "作るモックユーザーの人数 (2〜99999)",
 			func(settings *config.Config) *int { return &settings.Users }),
@@ -117,7 +126,7 @@ func buildFields() []field {
 		seedField("その他", "乱数の種", "0 なら実行のたびに、新しく決めます。同じ値なら、同じユーザー・フレンド関係・動きになります。設定を保存すると、決まった値がファイルに書かれます"),
 		durationField("その他", "タイムアウト", "1 リクエストのタイムアウト",
 			func(settings *config.Config) *time.Duration { return &settings.RequestTimeout }),
-		intField("その他", "事前準備の並列数", "ユーザー登録などを、同時にいくつ行うか",
+		intField("その他", "事前準備の並列数", "API 経由の事前準備で、ユーザー登録などを、同時にいくつ行うか。大きくしすぎると、サーバーの DB 接続が尽きる",
 			func(settings *config.Config) *int { return &settings.SetupConcurrency }),
 		textField("その他", "レポートの出力先", "この下に、実行ごとのフォルダを作ります",
 			func(settings *config.Config) *string { return &settings.OutputDir }),
