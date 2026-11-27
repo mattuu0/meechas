@@ -8,3 +8,6 @@ xcuserdata/
 
 # macOS が作るメタ情報のファイル (._ファイル名)
 ._*
+loadtest-results/
+tools/loadtest/loadtest-results/
+.bin/

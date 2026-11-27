@@ -1,0 +1,356 @@
+// Package config は、負荷テストの設定（コマンドラインの引数）を扱う。
+package config
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+)
+
+// ユーザーの最初の配置の種類。
+const (
+	// LayoutUniform は、動き回る範囲の中に、一様にばらまく。
+	LayoutUniform = "uniform"
+
+	// LayoutClustered は、いくつかの密集地（駅前など）に集める。
+	LayoutClustered = "clustered"
+
+	// LayoutFriendGroups は、近くにいる人同士をフレンドにする。フレンドが実際に近くにいるので、近くのフレンドを探す処理が重くなる。
+	LayoutFriendGroups = "friend-groups"
+)
+
+// Layouts は、選べる配置の一覧。
+func Layouts() []string {
+	return []string{LayoutUniform, LayoutClustered, LayoutFriendGroups}
+}
+
+// Config は、負荷テスト 1 回分の設定。
+type Config struct {
+	// Target は、負荷をかける backend（api）の URL。例: http://localhost:8080
+	Target string
+
+	// PrivateKeyPath は、JWT に署名する RSA 秘密鍵（PEM）のパス。
+	// この鍵で、モックユーザーのアクセストークンをツールが自分で作る（auth サービスは不要）。
+	PrivateKeyPath string
+
+	// Issuer と Audience は、トークンの iss と aud。backend の JWT_ISSUER / JWT_AUDIENCE と同じにする。
+	Issuer   string
+	Audience string
+
+	// TokenTTL は、ツールが作るアクセストークンの有効期間。
+	TokenTTL time.Duration
+
+	// Users は、作るモックユーザーの人数。
+	Users int
+
+	// AverageFriends は、1 人あたりのフレンドの平均人数。
+	AverageFriends int
+
+	// Interval は、各ユーザーが位置情報を送る間隔。
+	Interval time.Duration
+
+	// Duration は、負荷をかける時間（事前準備の時間は含まない）。
+	Duration time.Duration
+
+	// RampUp は、全ユーザーが送信を始めるまでにかける時間（一斉に始まらないようにする）。
+	RampUp time.Duration
+
+	// CenterLatitude / CenterLongitude は、ユーザーが動き回る範囲の中心。
+	CenterLatitude  float64
+	CenterLongitude float64
+
+	// AreaRadiusMeters は、ユーザーが動き回る範囲の半径（メートル）。
+	AreaRadiusMeters float64
+
+	// SpeedMetersPerSecond は、ユーザーの移動速度（メートル/秒）。徒歩は約 1.4、自転車は約 5、車は約 15。0 なら動かない。
+	SpeedMetersPerSecond float64
+
+	// Layout は、ユーザーの最初の位置の決め方（uniform、clustered、friend-groups）。
+	Layout string
+
+	// Clusters は、Layout が clustered のときの、密集地の数。
+	Clusters int
+
+	// ClusterRadiusMeters は、Layout が clustered のときの、密集地 1 つの広がり（半径、メートル）。
+	ClusterRadiusMeters float64
+
+	// FriendDistanceMeters は、Layout が friend-groups のときの、フレンドを選ぶ距離（メートル）。この範囲の人からフレンドを選ぶ。
+	FriendDistanceMeters float64
+
+	// ExtraRequestRatio は、位置情報の送信のたびに、一覧の取得などを追加で行う確率（0〜1）。
+	ExtraRequestRatio float64
+
+	// PrivateRangeRatio は、プライベート範囲（除外範囲）を設定するユーザーの割合（0〜1）。
+	PrivateRangeRatio float64
+
+	// SetRadius が true なら、ユーザーごとに通知距離を設定する（RadiusMin〜RadiusMax の範囲でランダム）。
+	// false なら、設定せず、backend の初期値のままにする。
+	SetRadius bool
+
+	// RadiusMinMeters と RadiusMaxMeters は、通知距離の範囲（メートル）。同じ値にすると固定になる。
+	RadiusMinMeters int
+	RadiusMaxMeters int
+
+	// PrivateRadiusMeters は、プライベート範囲の半径（メートル）。
+	PrivateRadiusMeters int
+
+	// Seed は、乱数の種。同じ値なら、同じユーザー・同じフレンド関係・同じ動きになる。
+	Seed int64
+
+	// RequestTimeout は、1 リクエストのタイムアウト。
+	RequestTimeout time.Duration
+
+	// SetupConcurrency は、事前準備（ユーザー登録など）の並列数。
+	SetupConcurrency int
+
+	// MaxSetupFailureRatio は、事前準備の失敗がこの割合を超えたら、負荷をかけずに中止する（0〜1）。
+	MaxSetupFailureRatio float64
+
+	// OutputDir は、レポートの出力先。この下に、実行ごとのフォルダを作る。
+	OutputDir string
+
+	// ProgressInterval は、実行中に進捗を表示する間隔。
+	ProgressInterval time.Duration
+}
+
+// Default は、引数を指定しなかったときの設定。
+func Default() Config {
+	return Config{
+		Target:               "http://localhost:8080",
+		PrivateKeyPath:       "keys/private.pem",
+		Issuer:               "meecha-auth",
+		Audience:             "meecha-api",
+		TokenTTL:             time.Hour,
+		Users:                50,
+		AverageFriends:       4,
+		Interval:             3 * time.Second,
+		Duration:             time.Minute,
+		RampUp:               10 * time.Second,
+		CenterLatitude:       35.681236, // 東京駅
+		CenterLongitude:      139.767125,
+		AreaRadiusMeters:     1500,
+		SpeedMetersPerSecond: 1.4,
+		Layout:               LayoutUniform,
+		Clusters:             5,
+		ClusterRadiusMeters:  300,
+		FriendDistanceMeters: 200,
+		ExtraRequestRatio:    0.1,
+		PrivateRangeRatio:    0.1,
+		SetRadius:            true,
+		RadiusMinMeters:      200,
+		RadiusMaxMeters:      3000,
+		PrivateRadiusMeters:  200,
+		Seed:                 0, // 0 のときは、実行時刻から決める
+		RequestTimeout:       10 * time.Second,
+		SetupConcurrency:     20,
+		MaxSetupFailureRatio: 0.05,
+		OutputDir:            "loadtest-results",
+		ProgressInterval:     5 * time.Second,
+	}
+}
+
+// ParseRun は、run コマンドの引数から設定を作り、検証する。
+// 使い方の表示（-h）は usageOutput に書き出す。
+func ParseRun(arguments []string, usageOutput io.Writer) (Config, error) {
+	return parse(arguments, usageOutput, true)
+}
+
+// ParseDefaults は、引数から設定を作る。検証はしない。
+// TUI の入力フォームの初期値に使う（値は、TUI の中で入力しながら検証する）。
+func ParseDefaults(arguments []string, usageOutput io.Writer) (Config, error) {
+	return parse(arguments, usageOutput, false)
+}
+
+func parse(arguments []string, usageOutput io.Writer, validate bool) (Config, error) {
+	config := Default()
+	flags := flag.NewFlagSet("run", flag.ContinueOnError)
+	flags.SetOutput(usageOutput)
+
+	flags.StringVar(&config.Target, "target", config.Target, "負荷をかける backend (api) の URL")
+	flags.StringVar(&config.PrivateKeyPath, "private-key", config.PrivateKeyPath, "JWT に署名する RSA 秘密鍵 (PEM) のパス")
+	flags.StringVar(&config.Issuer, "issuer", config.Issuer, "トークンの iss (backend の JWT_ISSUER と同じにする)")
+	flags.StringVar(&config.Audience, "audience", config.Audience, "トークンの aud (backend の JWT_AUDIENCE と同じにする)")
+	flags.DurationVar(&config.TokenTTL, "token-ttl", config.TokenTTL, "モックユーザーのアクセストークンの有効期間")
+
+	flags.IntVar(&config.Users, "users", config.Users, "作るモックユーザーの人数")
+	flags.IntVar(&config.AverageFriends, "friends", config.AverageFriends, "1 人あたりのフレンドの平均人数")
+	flags.DurationVar(&config.Interval, "interval", config.Interval, "各ユーザーが位置情報を送る間隔")
+	flags.DurationVar(&config.Duration, "duration", config.Duration, "負荷をかける時間 (事前準備は含まない)")
+	flags.DurationVar(&config.RampUp, "ramp-up", config.RampUp, "全ユーザーが送信を始めるまでにかける時間")
+
+	flags.Float64Var(&config.CenterLatitude, "center-lat", config.CenterLatitude, "動き回る範囲の中心の緯度")
+	flags.Float64Var(&config.CenterLongitude, "center-lon", config.CenterLongitude, "動き回る範囲の中心の経度")
+	flags.Float64Var(&config.AreaRadiusMeters, "area-radius", config.AreaRadiusMeters, "動き回る範囲の半径 (メートル)")
+	flags.Float64Var(&config.SpeedMetersPerSecond, "speed", config.SpeedMetersPerSecond, "移動速度 (メートル/秒。徒歩 1.4、自転車 5、車 15)")
+
+	flags.StringVar(&config.Layout, "layout", config.Layout, "ユーザーの最初の配置 (uniform=一様 / clustered=密集地 / friend-groups=近くの人をフレンドにする)")
+	flags.IntVar(&config.Clusters, "clusters", config.Clusters, "密集地の数 (layout が clustered のとき)")
+	flags.Float64Var(&config.ClusterRadiusMeters, "cluster-radius", config.ClusterRadiusMeters, "密集地 1 つの広がり・半径 (メートル。layout が clustered のとき)")
+	flags.Float64Var(&config.FriendDistanceMeters, "friend-distance", config.FriendDistanceMeters, "フレンドを選ぶ距離 (メートル。layout が friend-groups のとき)")
+	flags.Float64Var(&config.ExtraRequestRatio, "extra-ratio", config.ExtraRequestRatio, "位置情報の送信のたびに、一覧の取得などを追加で行う確率 (0〜1)")
+	flags.Float64Var(&config.PrivateRangeRatio, "private-ratio", config.PrivateRangeRatio, "プライベート範囲を設定するユーザーの割合 (0〜1)")
+	flags.BoolVar(&config.SetRadius, "set-radius", config.SetRadius, "ユーザーごとに通知距離を設定する (false なら backend の初期値のまま)")
+	flags.IntVar(&config.RadiusMinMeters, "radius-min", config.RadiusMinMeters, "通知距離の最小 (メートル、50〜10000)")
+	flags.IntVar(&config.RadiusMaxMeters, "radius-max", config.RadiusMaxMeters, "通知距離の最大 (メートル、50〜10000。最小と同じ値にすると固定)")
+	flags.IntVar(&config.PrivateRadiusMeters, "private-radius", config.PrivateRadiusMeters, "プライベート範囲の半径 (メートル、10〜5000)")
+
+	flags.Int64Var(&config.Seed, "seed", config.Seed, "乱数の種 (0 なら実行時刻。同じ値なら同じユーザー・関係・動きになる)")
+	flags.DurationVar(&config.RequestTimeout, "timeout", config.RequestTimeout, "1 リクエストのタイムアウト")
+	flags.IntVar(&config.SetupConcurrency, "setup-concurrency", config.SetupConcurrency, "事前準備 (ユーザー登録など) の並列数")
+	flags.Float64Var(&config.MaxSetupFailureRatio, "max-setup-failure", config.MaxSetupFailureRatio, "事前準備の失敗がこの割合を超えたら中止する (0〜1)")
+
+	flags.StringVar(&config.OutputDir, "out", config.OutputDir, "レポートの出力先 (この下に実行ごとのフォルダを作る)")
+	flags.DurationVar(&config.ProgressInterval, "progress", config.ProgressInterval, "実行中に進捗を表示する間隔")
+
+	if err := flags.Parse(arguments); err != nil {
+		return Config{}, err
+	}
+	if flags.NArg() > 0 {
+		return Config{}, fmt.Errorf("不明な引数です: %v", flags.Args())
+	}
+
+	if validate {
+		config = config.WithSeed()
+		if err := config.Validate(); err != nil {
+			return Config{}, err
+		}
+	}
+	return config, nil
+}
+
+// WithSeed は、乱数の種が 0（未指定）なら、実行時刻から決めた設定を返す。
+func (config Config) WithSeed() Config {
+	if config.Seed == 0 {
+		config.Seed = time.Now().UnixNano()
+	}
+	return config
+}
+
+// Validate は、設定の値が使える範囲にあるかを確認する。
+func (config Config) Validate() error {
+	var problems []error
+	check := func(ok bool, message string) {
+		if !ok {
+			problems = append(problems, errors.New(message))
+		}
+	}
+
+	parsedTarget, err := url.Parse(config.Target)
+	check(err == nil && (parsedTarget.Scheme == "http" || parsedTarget.Scheme == "https") && parsedTarget.Host != "",
+		"-target は http:// か https:// で始まる URL にしてください")
+	check(config.PrivateKeyPath != "", "-private-key を指定してください")
+	check(config.Issuer != "" && config.Audience != "", "-issuer と -audience を指定してください")
+	check(config.TokenTTL >= time.Minute, "-token-ttl は 1 分以上にしてください")
+
+	check(config.Users >= 2, "-users は 2 以上にしてください")
+	check(config.Users <= 99999, "-users は 99999 以下にしてください")
+	check(config.AverageFriends >= 0 && config.AverageFriends < config.Users, "-friends は 0 以上、-users 未満にしてください")
+	check(config.Interval > 0, "-interval は 0 より大きくしてください")
+	check(config.Duration > 0, "-duration は 0 より大きくしてください")
+	check(config.RampUp >= 0, "-ramp-up は 0 以上にしてください")
+
+	check(config.CenterLatitude >= -85 && config.CenterLatitude <= 85, "-center-lat は -85〜85 にしてください")
+	check(config.CenterLongitude >= -180 && config.CenterLongitude <= 180, "-center-lon は -180〜180 にしてください")
+	check(config.AreaRadiusMeters > 0, "-area-radius は 0 より大きくしてください")
+	check(config.SpeedMetersPerSecond >= 0, "-speed は 0 以上にしてください")
+
+	check(slices.Contains(Layouts(), config.Layout), "-layout は "+strings.Join(Layouts(), " / ")+" のどれかにしてください")
+	check(config.Clusters >= 1, "-clusters は 1 以上にしてください")
+	check(config.ClusterRadiusMeters > 0, "-cluster-radius は 0 より大きくしてください")
+	check(config.FriendDistanceMeters > 0, "-friend-distance は 0 より大きくしてください")
+	check(config.RadiusMinMeters >= 50 && config.RadiusMaxMeters <= 10000 && config.RadiusMinMeters <= config.RadiusMaxMeters,
+		"-radius-min / -radius-max は、50〜10000 で、最小 ≦ 最大 にしてください")
+	check(config.PrivateRadiusMeters >= 10 && config.PrivateRadiusMeters <= 5000, "-private-radius は 10〜5000 にしてください")
+	check(inRange(config.ExtraRequestRatio), "-extra-ratio は 0〜1 にしてください")
+	check(inRange(config.PrivateRangeRatio), "-private-ratio は 0〜1 にしてください")
+	check(inRange(config.MaxSetupFailureRatio), "-max-setup-failure は 0〜1 にしてください")
+
+	check(config.RequestTimeout > 0, "-timeout は 0 より大きくしてください")
+	check(config.SetupConcurrency >= 1, "-setup-concurrency は 1 以上にしてください")
+	check(config.OutputDir != "", "-out を指定してください")
+	check(config.ProgressInterval > 0, "-progress は 0 より大きくしてください")
+
+	return errors.Join(problems...)
+}
+
+// inRange は、値が 0〜1 の範囲にあるかを返す。
+func inRange(value float64) bool {
+	return value >= 0 && value <= 1
+}
+
+// OfferedRequestsPerSecond は、位置情報の送信だけで、理論上かかる負荷（リクエスト/秒）。
+// 実際の結果と比べて、目標の負荷をかけられたかを確認するために使う。
+func (config Config) OfferedRequestsPerSecond() float64 {
+	return float64(config.Users) / config.Interval.Seconds()
+}
+
+// Snapshot は、レポートに残すための、設定の記録。秘密鍵の中身は含めない（パスだけ）。
+type Snapshot struct {
+	Target               string  `json:"target"`
+	PrivateKeyPath       string  `json:"private_key_path"`
+	Issuer               string  `json:"issuer"`
+	Audience             string  `json:"audience"`
+	TokenTTL             string  `json:"token_ttl"`
+	Users                int     `json:"users"`
+	AverageFriends       int     `json:"average_friends"`
+	Interval             string  `json:"interval"`
+	Duration             string  `json:"duration"`
+	RampUp               string  `json:"ramp_up"`
+	CenterLatitude       float64 `json:"center_latitude"`
+	CenterLongitude      float64 `json:"center_longitude"`
+	AreaRadiusMeters     float64 `json:"area_radius_meters"`
+	SpeedMetersPerSecond float64 `json:"speed_meters_per_second"`
+	Layout               string  `json:"layout"`
+	Clusters             int     `json:"clusters"`
+	ClusterRadiusMeters  float64 `json:"cluster_radius_meters"`
+	FriendDistanceMeters float64 `json:"friend_distance_meters"`
+	RadiusMinMeters      int     `json:"radius_min_meters"`
+	RadiusMaxMeters      int     `json:"radius_max_meters"`
+	PrivateRadiusMeters  int     `json:"private_radius_meters"`
+	ExtraRequestRatio    float64 `json:"extra_request_ratio"`
+	PrivateRangeRatio    float64 `json:"private_range_ratio"`
+	SetRadius            bool    `json:"set_radius"`
+	Seed                 int64   `json:"seed"`
+	RequestTimeout       string  `json:"request_timeout"`
+	SetupConcurrency     int     `json:"setup_concurrency"`
+	OfferedRPS           float64 `json:"offered_requests_per_second"`
+}
+
+// Snapshot は、レポートに残す設定の記録を作る。
+func (config Config) Snapshot() Snapshot {
+	return Snapshot{
+		Target:               config.Target,
+		PrivateKeyPath:       config.PrivateKeyPath,
+		Issuer:               config.Issuer,
+		Audience:             config.Audience,
+		TokenTTL:             config.TokenTTL.String(),
+		Users:                config.Users,
+		AverageFriends:       config.AverageFriends,
+		Interval:             config.Interval.String(),
+		Duration:             config.Duration.String(),
+		RampUp:               config.RampUp.String(),
+		CenterLatitude:       config.CenterLatitude,
+		CenterLongitude:      config.CenterLongitude,
+		AreaRadiusMeters:     config.AreaRadiusMeters,
+		SpeedMetersPerSecond: config.SpeedMetersPerSecond,
+		Layout:               config.Layout,
+		Clusters:             config.Clusters,
+		ClusterRadiusMeters:  config.ClusterRadiusMeters,
+		FriendDistanceMeters: config.FriendDistanceMeters,
+		RadiusMinMeters:      config.RadiusMinMeters,
+		RadiusMaxMeters:      config.RadiusMaxMeters,
+		PrivateRadiusMeters:  config.PrivateRadiusMeters,
+		ExtraRequestRatio:    config.ExtraRequestRatio,
+		PrivateRangeRatio:    config.PrivateRangeRatio,
+		SetRadius:            config.SetRadius,
+		Seed:                 config.Seed,
+		RequestTimeout:       config.RequestTimeout.String(),
+		SetupConcurrency:     config.SetupConcurrency,
+		OfferedRPS:           config.OfferedRequestsPerSecond(),
+	}
+}

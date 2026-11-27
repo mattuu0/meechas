@@ -1,0 +1,263 @@
+// Package runner は、負荷テスト 1 回分の実行（準備 → 負荷 → レポート作成）を管理する。
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/meecha/loadtest/config"
+	"github.com/meecha/loadtest/geo"
+	"github.com/meecha/loadtest/identity"
+	"github.com/meecha/loadtest/metrics"
+	"github.com/meecha/loadtest/report"
+	"github.com/meecha/loadtest/sim"
+	"github.com/meecha/loadtest/target"
+	"github.com/meecha/loadtest/world"
+)
+
+// Phase は、実行の段階。
+type Phase string
+
+const (
+	PhaseIdle      Phase = "idle"      // 開始前
+	PhasePreparing Phase = "preparing" // 鍵の読み込み、疎通確認
+	PhaseSetup     Phase = "setup"     // ユーザー・フレンド関係の登録
+	PhaseLoad      Phase = "load"      // 負荷をかけている
+	PhaseFinishing Phase = "finishing" // 負荷を止め、応答を待っている
+	PhaseDone      Phase = "done"      // 完了（レポートを書き出した）
+	PhaseFailed    Phase = "failed"    // 失敗
+)
+
+// recentSeconds は、Status に含める、直近の時系列の最大の長さ（秒）。
+const recentSeconds = 600
+
+// Status は、実行中の状態のスナップショット。画面（TUI や進捗の表示）が定期的に取得して使う。
+type Status struct {
+	Phase   Phase
+	Message string
+
+	// Setup は、事前準備の進み具合。
+	Setup []world.StageProgress
+
+	// Elapsed は、負荷をかけ始めてからの経過時間。
+	Elapsed time.Duration
+
+	// ActiveUsers は、いま動いている（位置情報を送っている）ユーザーの数。
+	ActiveUsers int
+
+	// OfferedRPS は、理論上かかる負荷（リクエスト/秒）。実際の値と比べる目安。
+	OfferedRPS float64
+
+	// Summary は、ここまでの集計。
+	Summary metrics.Summary
+
+	// Recent は、直近の 1 秒ごとの時系列（最大 recentSeconds 秒）。まだ終わっていない最新の 1 秒は含まない。
+	Recent []metrics.SeriesPoint
+
+	// ReportDir は、レポートの出力先（完了後）。
+	ReportDir string
+}
+
+// Run は、負荷テスト 1 回分。Execute で実行し、Status で状態を取得する。
+type Run struct {
+	config config.Config
+
+	mutex         sync.Mutex
+	phase         Phase
+	message       string
+	progress      *world.Progress
+	recorder      *metrics.Recorder
+	fleet         *sim.Fleet
+	loadStartedAt time.Time
+	loadEndedAt   time.Time
+	reportDir     string
+}
+
+// New は、設定から Run を作る。実行は Execute で行う。
+func New(settings config.Config) *Run {
+	return &Run{
+		config:   settings.WithSeed(),
+		phase:    PhaseIdle,
+		progress: world.NewProgress(),
+	}
+}
+
+// Config は、この実行の設定（乱数の種が決まったもの）を返す。
+func (run *Run) Config() config.Config {
+	return run.config
+}
+
+// Status は、いまの状態を返す。複数の goroutine から呼んでよい。
+func (run *Run) Status() Status {
+	run.mutex.Lock()
+	phase, message := run.phase, run.message
+	recorder, fleet := run.recorder, run.fleet
+	loadStartedAt, loadEndedAt := run.loadStartedAt, run.loadEndedAt
+	reportDir := run.reportDir
+	run.mutex.Unlock()
+
+	status := Status{
+		Phase:      phase,
+		Message:    message,
+		Setup:      run.progress.Snapshot(),
+		OfferedRPS: run.config.OfferedRequestsPerSecond(),
+		ReportDir:  reportDir,
+	}
+	if recorder == nil {
+		return status
+	}
+
+	elapsed := time.Since(loadStartedAt)
+	if !loadEndedAt.IsZero() {
+		elapsed = loadEndedAt.Sub(loadStartedAt)
+	}
+	status.Elapsed = elapsed
+	status.Summary = recorder.Summary(elapsed)
+	if fleet != nil {
+		status.ActiveUsers = fleet.Active()
+	}
+
+	currentSecond := int(elapsed.Seconds())
+	status.Recent = recorder.SeriesBetween(currentSecond-recentSeconds, currentSecond)
+	return status
+}
+
+func (run *Run) setPhase(phase Phase, message string) {
+	run.mutex.Lock()
+	defer run.mutex.Unlock()
+	run.phase = phase
+	run.message = message
+}
+
+// Execute は、負荷テストを実行して、レポートを書き出す。
+//
+// ctx がキャンセルされたら（Ctrl+C など）、負荷を止めて、それまでの結果でレポートを作る。
+// 途中で止めたレポートには、interrupted が付く。
+func (run *Run) Execute(ctx context.Context) (*report.Report, error) {
+	startedAt := time.Now()
+	finalReport, err := run.execute(ctx, startedAt)
+	if err != nil {
+		run.setPhase(PhaseFailed, err.Error())
+		return finalReport, err
+	}
+	run.setPhase(PhaseDone, "完了しました")
+	return finalReport, nil
+}
+
+func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Report, error) {
+	settings := run.config
+
+	// 乱数は、種が同じなら、同じユーザー・同じフレンド関係・同じ動きになるように、用途ごとに分ける。
+	baseSeed := uint64(settings.Seed)
+	planRNG := rand.New(rand.NewPCG(baseSeed, 1))
+	fleetRNG := rand.New(rand.NewPCG(baseSeed, 2))
+
+	// ---- 準備: 鍵の読み込み、クライアント、疎通確認 ----
+	run.setPhase(PhasePreparing, "秘密鍵を読み込んでいます")
+	privateKey, err := identity.LoadPrivateKey(settings.PrivateKeyPath)
+	if err != nil {
+		return nil, err
+	}
+	tokens := identity.NewTokenSource(identity.NewTokenSigner(privateKey, settings.Issuer, settings.Audience, settings.TokenTTL))
+	client := target.NewClient(settings.Target, tokens, settings.RequestTimeout, settings.Users)
+	defer client.Close()
+
+	run.setPhase(PhasePreparing, "対象への疎通を確認しています")
+	if err := client.Health(ctx); err != nil {
+		return nil, fmt.Errorf("対象 %s に接続できません: %w", settings.Target, err)
+	}
+
+	plan := world.BuildPlan(world.PlanConfigFrom(settings, identity.NewRunID(settings.Seed)), planRNG)
+
+	// ---- 事前準備: ユーザー、設定、フレンド関係 ----
+	run.setPhase(PhaseSetup, "ユーザーとフレンド関係を作っています")
+	setupRecorder := metrics.NewRecorder(time.Now())
+	setupReport := world.Setup(ctx, client, plan, settings.SetupConcurrency, run.progress, setupRecorder)
+	if ctx.Err() != nil {
+		return nil, errors.New("事前準備の途中で中断されました")
+	}
+	if setupReport.FailureRatio > settings.MaxSetupFailureRatio {
+		return nil, fmt.Errorf("事前準備の失敗が多すぎます（%.1f%%。上限 %.1f%%）。-private-key や -issuer / -audience が backend と合っているか確認してください",
+			setupReport.FailureRatio*100, settings.MaxSetupFailureRatio*100)
+	}
+
+	// ---- 負荷 ----
+	loadStartedAt := time.Now()
+	recorder := metrics.NewRecorder(loadStartedAt)
+	fleet := &sim.Fleet{}
+	run.mutex.Lock()
+	run.recorder, run.fleet, run.loadStartedAt = recorder, fleet, loadStartedAt
+	run.mutex.Unlock()
+	run.setPhase(PhaseLoad, "負荷をかけています")
+
+	loadCtx, stopLoad := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopLoad()
+
+	users := run.buildVirtualUsers(plan, client, recorder)
+	fleet.Start(loadCtx, users, settings.RampUp, settings.Interval, fleetRNG)
+
+	interrupted := false
+	select {
+	case <-time.After(settings.Duration):
+	case <-ctx.Done():
+		interrupted = true
+	}
+
+	run.setPhase(PhaseFinishing, "負荷を止めて、応答を待っています")
+	stopLoad()
+	fleet.Wait()
+
+	loadEndedAt := time.Now()
+	run.mutex.Lock()
+	run.loadEndedAt = loadEndedAt
+	run.mutex.Unlock()
+
+	// ---- レポート ----
+	finalReport := report.Build(report.BuildInput{
+		Config:       settings,
+		RunID:        identity.NewRunID(settings.Seed),
+		SetupStarted: startedAt,
+		LoadStarted:  loadStartedAt,
+		LoadEnded:    loadEndedAt,
+		Interrupted:  interrupted,
+		Setup:        setupReport,
+		LoadRecorder: recorder,
+		LoadElapsed:  loadEndedAt.Sub(loadStartedAt),
+	})
+
+	directory := filepath.Join(settings.OutputDir, fmt.Sprintf("%s-%s", loadStartedAt.Format("20060102-150405"), finalReport.Meta.RunID))
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		return finalReport, fmt.Errorf("レポートの出力先を作れません: %w", err)
+	}
+	if err := report.WriteAll(directory, finalReport); err != nil {
+		return finalReport, fmt.Errorf("レポートを書き出せません: %w", err)
+	}
+	run.mutex.Lock()
+	run.reportDir = directory
+	run.mutex.Unlock()
+	return finalReport, nil
+}
+
+// buildVirtualUsers は、設計図の全ユーザーに対応する、仮想ユーザーを作る。
+func (run *Run) buildVirtualUsers(plan world.Plan, client *target.Client, recorder *metrics.Recorder) []*sim.VirtualUser {
+	settings := run.config
+	center := geo.Point{Latitude: settings.CenterLatitude, Longitude: settings.CenterLongitude}
+
+	users := make([]*sim.VirtualUser, len(plan.Profiles))
+	for index, profile := range plan.Profiles {
+		// ユーザーごとに別の乱数を持たせる（goroutine 間で乱数を共有しないため）。
+		userRNG := rand.New(rand.NewPCG(uint64(settings.Seed), uint64(100+index)))
+		walker := sim.NewWalker(center, settings.AreaRadiusMeters, settings.SpeedMetersPerSecond, profile.EastMeters, profile.NorthMeters, userRNG)
+		users[index] = sim.NewVirtualUser(profile, walker, client, recorder, sim.UserSettings{
+			Interval:          settings.Interval,
+			ExtraRequestRatio: settings.ExtraRequestRatio,
+		}, userRNG)
+	}
+	return users
+}

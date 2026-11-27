@@ -91,6 +91,13 @@ tasks:
       - cd backend/src && go test ./...
       - cd auth/src && go test ./...
 
+  loadtest:
+    desc: "負荷テストツール (TUI)。例: task loadtest -- run -users 100 -duration 2m"
+    cmds:
+      # リポジトリのルートで動かす (keys/private.pem や、レポートの出力先が、ルートからの相対パスで合う)
+      - go -C tools/loadtest build -o ../../.bin/loadtest .
+      - ./.bin/loadtest {{.CLI_ARGS}}
+
   fmt:
     desc: フォーマット (backend + auth)
     cmds:
