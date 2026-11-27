@@ -67,6 +67,31 @@ task staging:run -- -users 200 -friends 8 -duration 5m
 設定は [`tools/loadtest/staging.json`](tools/loadtest/staging.json) に入っている（対象、鍵、接続元 IP のヘッダー、乱数の種）。
 `-users` などのオプションを足すと、そちらが優先される。主なオプションは [tools/loadtest/README.md](tools/loadtest/README.md) を参照。
 
+### 事前準備を速くする（人数が多いとき）
+
+人数やフレンドが多いと、API 経由の準備は、とても時間がかかる（5,000 人・フレンド平均 20 人で、約 10 万リクエスト）。
+**ステージングの PostgreSQL に直接書き込む**方法を使うと、数秒で終わる。
+
+```bash
+task staging:run -- -users 5000 -friends 20 -setup db -duration 5m
+```
+
+- **初期状態では、ステージングの PostgreSQL は、ポートを公開していない**（本番と同じ）。DB に直接つなぐときだけ、
+  [`docker-compose.staging.yml`](docker-compose.staging.yml) の `postgres:` の `ports:` の 2 行（コメントアウトされている）を有効にして、
+  `task staging:up` を実行する。この PC の中だけ（`127.0.0.1:15433`）に公開される。接続先は、`task staging:*` が設定済み。
+  - ⚠️ **`postgres` コンテナが作り直されるので、ステージングの DB を tmpfs（メモリ）に置いているときは、準備済みのデータが消える。**
+    テスト中は、実行しない。消えたあとは、準備し直すか、下のスナップショットから復元する
+- 一度準備した状態は、**スナップショット**に保存して、次回から準備をスキップできる
+  （DB を tmpfs に置いて、コンテナを作り直すたびにデータが消える環境では、特に便利）:
+
+```bash
+task staging:run -- -users 5000 -friends 20 -setup db -snapshot loadtest-snapshots/5000.sql.gz -duration 5m
+```
+
+  1 回目は準備して保存、2 回目以降は復元（準備のスキップ）。**同じ条件で、何度もテストを繰り返す**ときに便利。
+  詳しくは [tools/loadtest/README.md](tools/loadtest/README.md)。
+- **API 経由の準備を、200 並列などに増やすのは避ける。** サーバーの DB 接続が尽きて、止まることがある（→「うまくいかないとき」）
+
 ### 「接続元 IP のヘッダー」について（`CF-Connecting-IP`）
 
 本番の gateway は、`CF-Connecting-IP` ヘッダーで利用者を区別して、**接続元ごと**にアクセス数を制限している
@@ -236,4 +261,5 @@ task staging:down     # 停止だけ (データは残る)
 | 別のサービスに転送された（301 など） | ポート `18090` を、別のものが使っている。`.env.staging` の `STAGING_PORT` を変えて、`staging.json` の `target` も合わせる |
 | 事前準備の失敗が多い（401） | `-private-key` が `keys-staging/private.pem` になっているか（本番の鍵や、別の鍵だと、401 になる。それが正しい動作）。鍵を作り直したときは、`task staging:down` → `task staging:up`（api と auth が、鍵を読み直す） |
 | 事前準備の失敗が多い（429） | 接続元 IP のヘッダーが付いていない（`staging.json` の `client_ip_header`）。または、`-setup-concurrency` を小さくする |
+| API 経由の事前準備を、並列数を上げると止まる | backend の DB 接続が尽きている（backend に接続数の上限がなく、PostgreSQL の既定の最大接続数は 100）。`-setup db`（DB に直接）を使うか、`-setup-concurrency` を小さくする |
 | 起動に失敗する | `task staging:logs` で原因を確認。`.env.staging` の値が足りないときは、`.env.staging.example` と見比べる |

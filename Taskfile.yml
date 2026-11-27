@@ -189,12 +189,16 @@ tasks:
 
   staging:loadtest:
     desc: "ステージング: 負荷テスト (TUI)。例: task staging:loadtest -- -users 200"
+    env:
+      LOADTEST_DATABASE_URL: "postgres://meecha:staging-postgres-password@localhost:15433/meecha?sslmode=disable"
     cmds:
       - go -C tools/loadtest build -o ../../.bin/loadtest .
       - ./.bin/loadtest tui -config tools/loadtest/staging.json {{.CLI_ARGS}}
 
   staging:run:
     desc: "ステージング: 負荷テスト (画面なし)。例: task staging:run -- -users 200 -duration 5m"
+    env:
+      LOADTEST_DATABASE_URL: "postgres://meecha:staging-postgres-password@localhost:15433/meecha?sslmode=disable"
     cmds:
       - go -C tools/loadtest build -o ../../.bin/loadtest .
       - ./.bin/loadtest run -config tools/loadtest/staging.json {{.CLI_ARGS}}

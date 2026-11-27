@@ -13,3 +13,4 @@ tools/loadtest/loadtest-results/
 .bin/
 .env.staging
 keys-staging/
+loadtest-snapshots/
