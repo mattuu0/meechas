@@ -5,7 +5,7 @@
   "audience": "meecha-api",
   "token_ttl": "1h0m0s",
   "client_ip_header": "CF-Connecting-IP",
-  "users": 5009,
+  "users": 5000,
   "average_friends": 30,
   "interval": "5s",
   "duration": "1m0s",
@@ -26,9 +26,9 @@
   "set_radius": true,
   "seed": 20261127,
   "request_timeout": "10s",
-  "setup_concurrency": 200,
+  "setup_concurrency": 50,
   "max_setup_failure_ratio": 0.05,
   "output_dir": "loadtest-results",
   "progress_interval": "5s",
-  "offered_requests_per_second": 1001.8
+  "offered_requests_per_second": 1000
 }
