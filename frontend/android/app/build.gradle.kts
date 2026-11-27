@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -6,7 +8,7 @@ plugins {
 
 android {
     namespace = "com.meecha.meecha"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // 依存 (androidx.core 1.19) が 37 以上を要求するため固定
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -18,7 +20,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.meecha.meecha"
+        applicationId = "com.mattuu.meecha"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -31,11 +33,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // リリース署名。android/key.properties があるときだけ使い、無ければ debug 鍵で署名する。
+    val keyProps = Properties()
+    val keyPropsFile = rootProject.file("key.properties")
+    if (keyPropsFile.exists()) keyPropsFile.inputStream().use { keyProps.load(it) }
+
+    signingConfigs {
+        if (keyPropsFile.exists()) {
+            create("release") {
+                storeFile = file(keyProps.getProperty("storeFile"))
+                storePassword = keyProps.getProperty("storePassword")
+                keyAlias = keyProps.getProperty("keyAlias")
+                keyPassword = keyProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 }
@@ -52,4 +68,9 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+}
+
+// google-services.json があるときだけ Firebase の設定を読み込む（無いと dev モードのビルドが失敗するため）
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

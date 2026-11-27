@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meecha/model/nearby_friend.dart';
@@ -32,14 +34,21 @@ class Harness {
   }
 
   /// 現在地を 1 回流し、送信の間隔ぶん時間を進める。
-  void moveAndWait(FakeAsync async, {double latitude = 35.0, double longitude = 139.0}) {
+  void moveAndWait(
+    FakeAsync async, {
+    double latitude = 35.0,
+    double longitude = 139.0,
+  }) {
     provider.controller.add(GeoPoint(latitude, longitude));
     async.elapse(interval);
   }
 }
 
 LocationResult resultOf(List<String> userIds) {
-  return LocationResult(shared: true, friends: [for (final userId in userIds) nearbyFriend(userId)]);
+  return LocationResult(
+    shared: true,
+    friends: [for (final userId in userIds) nearbyFriend(userId)],
+  );
 }
 
 void main() {
@@ -63,6 +72,30 @@ void main() {
     });
   });
 
+  test('開始直後に現在地を 1 回取得して、位置の更新を待たずに location に反映する', () {
+    fakeAsync((async) {
+      final harness = Harness()
+        ..provider.initialPosition = const GeoPoint(35.1, 139.1);
+
+      harness.start(async);
+
+      expect(harness.monitor.location.value, const GeoPoint(35.1, 139.1));
+    });
+  });
+
+  test('最初の現在地より先に位置の更新が届いていたら、更新の方を残す', () {
+    fakeAsync((async) {
+      final harness = Harness();
+      final pending = harness.provider.pendingPosition = Completer<GeoPoint?>();
+      harness.start(async);
+      harness.provider.controller.add(const GeoPoint(36.0, 140.0));
+      pending.complete(const GeoPoint(35.1, 139.1));
+      async.flushMicrotasks();
+
+      expect(harness.monitor.location.value, const GeoPoint(36.0, 140.0));
+    });
+  });
+
   test('一定間隔で、最新の現在地を backend に送る', () {
     fakeAsync((async) {
       final harness = Harness()..start(async);
@@ -70,7 +103,10 @@ void main() {
       harness.moveAndWait(async, latitude: 35.1, longitude: 139.1);
       harness.moveAndWait(async, latitude: 35.2, longitude: 139.2);
 
-      expect(harness.repository.postedPoints, [const GeoPoint(35.1, 139.1), const GeoPoint(35.2, 139.2)]);
+      expect(harness.repository.postedPoints, [
+        const GeoPoint(35.1, 139.1),
+        const GeoPoint(35.2, 139.2),
+      ]);
       expect(harness.monitor.location.value, const GeoPoint(35.2, 139.2));
     });
   });
@@ -98,7 +134,10 @@ void main() {
       harness.moveAndWait(async);
       harness.moveAndWait(async);
 
-      expect(harness.notifications.notified.map((friend) => friend.userId), ['a', 'b']);
+      expect(harness.notifications.notified.map((friend) => friend.userId), [
+        'a',
+        'b',
+      ]);
     });
   });
 

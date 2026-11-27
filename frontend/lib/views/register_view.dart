@@ -46,12 +46,19 @@ class _RegisterViewState extends State<RegisterView> {
                 children: [
                   const SvgIcon('meecha_logo'),
                   const SizedBox(height: 64),
-                  Text('ユーザー名を決めましょう', style: zenFont(ZenFontWeight.bold, size: 16)),
+                  Text(
+                    'ユーザー名を決めましょう',
+                    style: zenFont(ZenFontWeight.bold, size: 16),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     'フレンドがあなたを探すときに使います\n英数字とアンダースコアの 3〜20 文字',
                     textAlign: TextAlign.center,
-                    style: zenFont(ZenFontWeight.regular, size: 11, color: AppColors.formIcon),
+                    style: zenFont(
+                      ZenFontWeight.regular,
+                      size: 11,
+                      color: AppColors.formIcon,
+                    ),
                   ),
                   const SizedBox(height: 24),
                   TextField(
@@ -62,7 +69,11 @@ class _RegisterViewState extends State<RegisterView> {
                     style: zenFont(ZenFontWeight.regular, size: 14),
                     decoration: InputDecoration(
                       hintText: 'ユーザー名',
-                      hintStyle: zenFont(ZenFontWeight.regular, size: 12, color: AppColors.formFont),
+                      hintStyle: zenFont(
+                        ZenFontWeight.regular,
+                        size: 12,
+                        color: AppColors.formFont,
+                      ),
                       filled: true,
                       fillColor: Colors.white,
                       counterText: '',
@@ -76,7 +87,10 @@ class _RegisterViewState extends State<RegisterView> {
                       ),
                     ),
                   ),
-                  if (errorMessage != null) ...[const SizedBox(height: 16), MessageText(errorMessage)],
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    MessageText(errorMessage),
+                  ],
                   const SizedBox(height: 32),
                   LabelButton(
                     key: const Key('register_button'),
@@ -85,7 +99,10 @@ class _RegisterViewState extends State<RegisterView> {
                     width: 95,
                     height: 45,
                     fontSize: 16,
-                    onPressed: session.isBusy ? null : () => session.registerProfile(_usernameController.text),
+                    onPressed: session.isBusy
+                        ? null
+                        : () =>
+                              session.registerProfile(_usernameController.text),
                   ),
                   const SizedBox(height: 24),
                   GestureDetector(
@@ -93,7 +110,11 @@ class _RegisterViewState extends State<RegisterView> {
                     onTap: session.signOut,
                     child: Text(
                       '別のアカウントでログイン',
-                      style: zenFont(ZenFontWeight.medium, size: 12, color: AppColors.formIcon),
+                      style: zenFont(
+                        ZenFontWeight.medium,
+                        size: 12,
+                        color: AppColors.formIcon,
+                      ),
                     ),
                   ),
                 ],

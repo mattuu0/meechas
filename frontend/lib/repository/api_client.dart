@@ -61,7 +61,9 @@ class ApiClient {
 
     final http.Response response;
     try {
-      response = await http.Response.fromStream(await _httpClient.send(request));
+      response = await http.Response.fromStream(
+        await _httpClient.send(request),
+      );
     } on Exception {
       // 圏外・サーバー停止など。
       throw const ApiException('サーバーに接続できませんでした');
@@ -74,7 +76,10 @@ class ApiClient {
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ApiException(_errorMessage(response), statusCode: response.statusCode);
+      throw ApiException(
+        _errorMessage(response),
+        statusCode: response.statusCode,
+      );
     }
     if (response.statusCode == 204 || response.body.isEmpty) {
       return null;

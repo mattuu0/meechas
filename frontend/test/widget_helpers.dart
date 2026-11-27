@@ -21,14 +21,20 @@ Future<void> pumpScreen(
   usePhoneScreen(tester);
 
   final app = MaterialApp(home: Scaffold(body: screen));
-  await tester.pumpWidget(providers.isEmpty ? app : MultiProvider(providers: providers, child: app));
+  await tester.pumpWidget(
+    providers.isEmpty ? app : MultiProvider(providers: providers, child: app),
+  );
   // SVG などの非同期の読み込みを待つ。
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
 }
 
 /// 画面内の文字を入力する。
-Future<void> enterTextByKey(WidgetTester tester, String key, String text) async {
+Future<void> enterTextByKey(
+  WidgetTester tester,
+  String key,
+  String text,
+) async {
   await tester.enterText(find.byKey(Key(key)), text);
   await tester.pump();
 }

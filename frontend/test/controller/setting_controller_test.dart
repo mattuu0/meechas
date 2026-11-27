@@ -51,7 +51,10 @@ void main() {
 
   test('updateRadius が失敗したら、エラーメッセージを返し、値は変えない', () async {
     final controller = createController();
-    repository.errorToThrow = const ApiException('radius_meters は 50〜10000 の範囲で指定してください', statusCode: 400);
+    repository.errorToThrow = const ApiException(
+      'radius_meters は 50〜10000 の範囲で指定してください',
+      statusCode: 400,
+    );
 
     final error = await controller.updateRadius(200);
 
@@ -75,6 +78,9 @@ void main() {
     await controller.setNotificationsEnabled(false);
 
     expect(controller.notificationsEnabled, isFalse);
-    expect(preferences.values[SettingController.notificationsEnabledKey], isFalse);
+    expect(
+      preferences.values[SettingController.notificationsEnabledKey],
+      isFalse,
+    );
   });
 }

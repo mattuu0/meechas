@@ -8,11 +8,19 @@ import 'package:meecha/model/pending_request.dart';
 import '../fakes.dart';
 
 Friend friendOf(String userId) {
-  return Friend(userId: userId, username: 'name_$userId', since: DateTime.utc(2026, 11, 27));
+  return Friend(
+    userId: userId,
+    username: 'name_$userId',
+    since: DateTime.utc(2026, 11, 27),
+  );
 }
 
 PendingRequest requestOf(String userId) {
-  return PendingRequest(userId: userId, username: 'name_$userId', requestedAt: DateTime.utc(2026, 11, 27));
+  return PendingRequest(
+    userId: userId,
+    username: 'name_$userId',
+    requestedAt: DateTime.utc(2026, 11, 27),
+  );
 }
 
 void main() {
@@ -67,7 +75,9 @@ void main() {
 
   group('検索と申請', () {
     test('search で検索結果を取得する（前後の空白は除く）', () async {
-      repository.searchResults = [const AppUser(userId: 'a', username: 'alice')];
+      repository.searchResults = [
+        const AppUser(userId: 'a', username: 'alice'),
+      ];
 
       final error = await controller.search('  ali ');
 
@@ -78,9 +88,13 @@ void main() {
     });
 
     test('search が失敗したら、結果を空にしてエラーメッセージを返す', () async {
-      repository.searchResults = [const AppUser(userId: 'a', username: 'alice')];
+      repository.searchResults = [
+        const AppUser(userId: 'a', username: 'alice'),
+      ];
       await controller.search('ali');
-      repository.errorToThrow = const ApiException('検索するユーザー名は 1〜20 文字で指定してください');
+      repository.errorToThrow = const ApiException(
+        '検索するユーザー名は 1〜20 文字で指定してください',
+      );
 
       final error = await controller.search('ali');
 
@@ -97,7 +111,10 @@ void main() {
     });
 
     test('sendRequest が失敗したら、エラーメッセージを返し、申請済みにしない', () async {
-      repository.errorToThrow = const ApiException('すでにフレンド申請中、またはフレンドです', statusCode: 409);
+      repository.errorToThrow = const ApiException(
+        'すでにフレンド申請中、またはフレンドです',
+        statusCode: 409,
+      );
 
       final error = await controller.sendRequest('a');
 
@@ -106,7 +123,9 @@ void main() {
     });
 
     test('clearSearch で検索結果と申請済みの記録を消す', () async {
-      repository.searchResults = [const AppUser(userId: 'a', username: 'alice')];
+      repository.searchResults = [
+        const AppUser(userId: 'a', username: 'alice'),
+      ];
       await controller.search('a');
       await controller.sendRequest('a');
 
@@ -145,7 +164,10 @@ void main() {
     });
 
     test('操作が失敗したら、エラーメッセージを返す', () async {
-      repository.errorToThrow = const ApiException('対象のフレンド申請がありません', statusCode: 404);
+      repository.errorToThrow = const ApiException(
+        '対象のフレンド申請がありません',
+        statusCode: 404,
+      );
 
       final error = await controller.accept('a');
 

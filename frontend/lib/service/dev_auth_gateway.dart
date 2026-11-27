@@ -35,14 +35,35 @@ class DevAuthGateway implements AuthGateway {
   }
 
   @override
-  Future<void> signUpWithEmail(String email, String password) => signInWithEmail(email, password);
+  Future<void> signUpWithEmail(String email, String password) =>
+      signInWithEmail(email, password);
 
   @override
-  Future<void> signInWithGoogle() => _store.write(credentialKey, googleDevIdentity);
+  Future<void> signInWithGoogle() =>
+      _store.write(credentialKey, googleDevIdentity);
 
   @override
   Future<void> sendPasswordReset(String email) async {
     throw const AuthException('開発モードではパスワード再設定は使えません');
+  }
+
+  @override
+  Future<bool> hasPassword() async => false;
+
+  @override
+  Future<void> changeEmail({
+    required String newEmail,
+    required String currentPassword,
+  }) async {
+    throw const AuthException('開発モードではメールアドレスを変更できません');
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    throw const AuthException('開発モードではパスワードを変更できません');
   }
 
   @override

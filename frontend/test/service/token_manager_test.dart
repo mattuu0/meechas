@@ -15,7 +15,10 @@ void main() {
   late FakeAuthGateway gateway;
   late DateTime currentTime;
 
-  TokenManager createManager({int expiresInSeconds = 3600, bool failLogin = false}) {
+  TokenManager createManager({
+    int expiresInSeconds = 3600,
+    bool failLogin = false,
+  }) {
     loginCount = 0;
     final authApi = AuthApi(
       baseUrl: 'http://auth.test',
@@ -33,7 +36,11 @@ void main() {
         });
       }),
     );
-    return TokenManager(gateway: gateway, authApi: authApi, now: () => currentTime);
+    return TokenManager(
+      gateway: gateway,
+      authApi: authApi,
+      now: () => currentTime,
+    );
   }
 
   setUp(() {
@@ -66,7 +73,9 @@ void main() {
     final manager = createManager();
 
     await manager.getAccessToken();
-    currentTime = currentTime.add(const Duration(hours: 1) - TokenManager.expiryMargin);
+    currentTime = currentTime.add(
+      const Duration(hours: 1) - TokenManager.expiryMargin,
+    );
     final token = await manager.getAccessToken();
 
     expect(token, 'token-2');

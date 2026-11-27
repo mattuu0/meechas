@@ -27,7 +27,12 @@ void main() {
   group('読み込み', () {
     test('backend の除外範囲をピンとして読み込む', () async {
       repository.ignoreAreas = const [
-        IgnoreArea(name: '自宅', latitude: 35.1, longitude: 139.2, radiusMeters: 500),
+        IgnoreArea(
+          name: '自宅',
+          latitude: 35.1,
+          longitude: 139.2,
+          radiusMeters: 500,
+        ),
       ];
 
       await controller.load();
@@ -112,7 +117,12 @@ void main() {
     test('上限（20 件）に達していたら、置けずに false を返す', () async {
       repository.ignoreAreas = [
         for (var index = 0; index < IgnorePinController.maxPins; index++)
-          IgnoreArea(name: 'p$index', latitude: 35, longitude: 139, radiusMeters: 50),
+          IgnoreArea(
+            name: 'p$index',
+            latitude: 35,
+            longitude: 139,
+            radiusMeters: 50,
+          ),
       ];
       await controller.load();
       startEditing();
@@ -138,7 +148,12 @@ void main() {
   group('削除', () {
     Future<String> loadOnePin() async {
       repository.ignoreAreas = const [
-        IgnoreArea(name: '自宅', latitude: 35.1, longitude: 139.2, radiusMeters: 500),
+        IgnoreArea(
+          name: '自宅',
+          latitude: 35.1,
+          longitude: 139.2,
+          radiusMeters: 500,
+        ),
       ];
       await controller.load();
       return controller.pins.single.id;
@@ -205,7 +220,10 @@ void main() {
     test('保存に失敗したら、エラーメッセージを返し、編集モードのまま（やり直せる）', () async {
       startEditing();
       controller.placePin(tokyo);
-      repository.errorToThrow = const ApiException('除外範囲は最大 20 件までです', statusCode: 400);
+      repository.errorToThrow = const ApiException(
+        '除外範囲は最大 20 件までです',
+        statusCode: 400,
+      );
 
       final error = await controller.finishEditing();
 
@@ -216,7 +234,12 @@ void main() {
 
     test('戻ると、編集前のピンに戻し、保存はしない', () async {
       repository.ignoreAreas = const [
-        IgnoreArea(name: '自宅', latitude: 35.1, longitude: 139.2, radiusMeters: 500),
+        IgnoreArea(
+          name: '自宅',
+          latitude: 35.1,
+          longitude: 139.2,
+          radiusMeters: 500,
+        ),
       ];
       await controller.load();
       startEditing();
@@ -229,6 +252,116 @@ void main() {
       expect(controller.pins.single.name, '自宅');
       expect(controller.isEditing, isFalse);
       expect(repository.savedIgnoreAreas, isEmpty);
+    });
+  });
+
+  group('選択・移動・範囲の変更', () {
+    Future<String> loadOnePin() async {
+      repository.ignoreAreas = const [
+        IgnoreArea(
+          name: '自宅',
+          latitude: 35.1,
+          longitude: 139.2,
+          radiusMeters: 500,
+        ),
+      ];
+      await controller.load();
+      return controller.pins.single.id;
+    }
+
+    test('タップで選択し、もう一度タップすると解除する', () async {
+      final pinId = await loadOnePin();
+
+      controller.selectPin(pinId);
+      expect(controller.selectedPin?.id, pinId);
+
+      controller.selectPin(pinId);
+      expect(controller.selectedPin, isNull);
+    });
+
+    test('追加の編集中は、選択できない', () async {
+      final pinId = await loadOnePin();
+      startEditing();
+
+      controller.selectPin(pinId);
+
+      expect(controller.selectedPin, isNull);
+    });
+
+    test('移動中だけ、選択中のピンをドラッグできる', () async {
+      final pinId = await loadOnePin();
+      controller.selectPin(pinId);
+      expect(controller.canDrag(pinId), isFalse);
+
+      controller.startMove();
+      expect(controller.canDrag(pinId), isTrue);
+    });
+
+    test('移動を決定すると、新しい位置で保存される', () async {
+      final pinId = await loadOnePin();
+      controller
+        ..selectPin(pinId)
+        ..startMove()
+        ..moveSelectedTo(tokyo);
+
+      final error = await controller.finishMove();
+
+      expect(error, isNull);
+      expect(controller.isMoving, isFalse);
+      expect(
+        repository.savedIgnoreAreas.single.single.latitude,
+        tokyo.latitude,
+      );
+      expect(controller.selectedPin?.id, pinId);
+    });
+
+    test('移動を取り消すと、元の位置に戻り、保存されない', () async {
+      final pinId = await loadOnePin();
+      controller
+        ..selectPin(pinId)
+        ..startMove()
+        ..moveSelectedTo(tokyo)
+        ..cancelMove();
+
+      expect(controller.pins.single.point.latitude, 35.1);
+      expect(repository.savedIgnoreAreas, isEmpty);
+    });
+
+    test('半径を変更すると、保存される', () async {
+      final pinId = await loadOnePin();
+      controller
+        ..selectPin(pinId)
+        ..openRadiusDialog();
+
+      final error = await controller.updateSelectedRadius(1000);
+
+      expect(error, isNull);
+      expect(controller.pins.single.radiusMeters, 1000);
+      expect(repository.savedIgnoreAreas.single.single.radiusMeters, 1000);
+      expect(controller.isRadiusDialogOpen, isFalse);
+    });
+
+    test('半径の保存に失敗したら、元の半径に戻る', () async {
+      final pinId = await loadOnePin();
+      controller.selectPin(pinId);
+      repository.errorToThrow = const ApiException('失敗', statusCode: 500);
+
+      final error = await controller.updateSelectedRadius(1000);
+
+      expect(error, '失敗');
+      expect(controller.pins.single.radiusMeters, 500);
+    });
+
+    test('削除を確定すると、選択も解除される', () async {
+      final pinId = await loadOnePin();
+      controller
+        ..selectPin(pinId)
+        ..requestDelete(pinId);
+
+      await controller.confirmDelete();
+
+      expect(controller.selectedPin, isNull);
+      expect(controller.pins, isEmpty);
     });
   });
 }

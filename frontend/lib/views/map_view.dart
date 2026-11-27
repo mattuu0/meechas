@@ -15,7 +15,10 @@ class MapView extends StatefulWidget {
   const MapView({super.key});
 
   /// 現在地がまだ取得できていないときに表示する場所（大阪駅）。旧アプリのサンプルと同じ。
-  static const LatLng fallbackCenter = LatLng(34.70262239561115, 135.49598158093102);
+  static const LatLng fallbackCenter = LatLng(
+    34.70262239561115,
+    135.49598158093102,
+  );
 
   @override
   State<MapView> createState() => _MapViewState();
@@ -50,7 +53,10 @@ class _MapViewState extends State<MapView> {
   void _onLocationChanged() {
     final location = _nearbyController.userLocation.value;
     if (_isFollowing && _isMapReady && location != null) {
-      _mapController.move(LatLng(location.latitude, location.longitude), _mapController.camera.zoom);
+      _mapController.move(
+        LatLng(location.latitude, location.longitude),
+        _mapController.camera.zoom,
+      );
     }
   }
 
@@ -59,7 +65,10 @@ class _MapViewState extends State<MapView> {
     final location = _nearbyController.userLocation.value;
     setState(() => _isFollowing = true);
     if (location != null && _isMapReady) {
-      _mapController.move(LatLng(location.latitude, location.longitude), _mapController.camera.zoom);
+      _mapController.move(
+        LatLng(location.latitude, location.longitude),
+        _mapController.camera.zoom,
+      );
     }
   }
 
@@ -91,15 +100,19 @@ class _MapViewState extends State<MapView> {
           children: [
             const MapTileLayer(),
             ListenableBuilder(
-              listenable: Listenable.merge([_nearbyController, _nearbyController.userLocation]),
-              builder: (context, child) => MarkerLayer(markers: _buildMarkers()),
+              listenable: Listenable.merge([
+                _nearbyController,
+                _nearbyController.userLocation,
+              ]),
+              builder: (context, child) =>
+                  MarkerLayer(markers: _buildMarkers()),
             ),
           ],
         ),
         const GradientOverlays(),
         Positioned(
           right: 30,
-          bottom: 120,
+          bottom: 150,
           child: GestureDetector(
             key: const Key('location_button'),
             onTap: _followUser,

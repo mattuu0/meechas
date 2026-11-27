@@ -27,7 +27,10 @@ void main() {
   });
 
   test('メールアドレスが空ならログインできない', () async {
-    await expectLater(gateway.signInWithEmail('  ', 'x'), throwsA(isA<AuthException>()));
+    await expectLater(
+      gateway.signInWithEmail('  ', 'x'),
+      throwsA(isA<AuthException>()),
+    );
     expect(await gateway.isSignedIn(), isFalse);
   });
 
@@ -46,6 +49,9 @@ void main() {
   });
 
   test('パスワード再設定は開発モードでは使えない', () async {
-    await expectLater(gateway.sendPasswordReset('alice'), throwsA(isA<AuthException>()));
+    await expectLater(
+      gateway.sendPasswordReset('alice'),
+      throwsA(isA<AuthException>()),
+    );
   });
 }

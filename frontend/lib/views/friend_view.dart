@@ -31,7 +31,9 @@ class _FriendViewState extends State<FriendView> {
   /// 表示中のタブに合わせて一覧を読み込み直す。
   Future<void> _reload() {
     final controller = context.read<FriendController>();
-    return _selectedIndex == 0 ? controller.loadFriends() : controller.loadRequests();
+    return _selectedIndex == 0
+        ? controller.loadFriends()
+        : controller.loadRequests();
   }
 
   void _selectTab(int index) {
@@ -45,7 +47,12 @@ class _FriendViewState extends State<FriendView> {
     final bottomPadding = MediaQuery.paddingOf(context).bottom;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(24, topPadding + 12, 24, bottomPadding + 100),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        topPadding + 12,
+        24,
+        bottomPadding + 100,
+      ),
       child: Column(
         children: [
           // ロゴ（Header）の下の、ユーザー検索ボタン。
@@ -57,7 +64,11 @@ class _FriendViewState extends State<FriendView> {
               onTap: () => showFriendSearchSheet(context),
               child: const Padding(
                 padding: EdgeInsets.all(6),
-                child: Icon(Icons.person_add_alt_1_outlined, size: 32, color: AppColors.icon),
+                child: Icon(
+                  Icons.person_add_alt_1_outlined,
+                  size: 32,
+                  color: AppColors.icon,
+                ),
               ),
             ),
           ),
@@ -88,7 +99,11 @@ class _FriendViewState extends State<FriendView> {
               name: friend.username,
               borderColor: AppColors.formBorder,
               subtitle: 'どこにいるかわからない',
-              actions: [NoButton(onPressed: () => _run(controller.deleteFriend(friend.userId)))],
+              actions: [
+                NoButton(
+                  onPressed: () => _run(controller.deleteFriend(friend.userId)),
+                ),
+              ],
             ),
         ];
       case 1:
@@ -98,7 +113,9 @@ class _FriendViewState extends State<FriendView> {
             UserCard(
               name: request.username,
               actions: [
-                YesButton(onPressed: () => _run(controller.accept(request.userId))),
+                YesButton(
+                  onPressed: () => _run(controller.accept(request.userId)),
+                ),
                 NoButton(
                   tooltip: '拒否',
                   onPressed: () => _run(controller.reject(request.userId)),
@@ -129,18 +146,30 @@ class _FriendViewState extends State<FriendView> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
         children: [
-          if (loadError != null) ...[MessageText(loadError), const SizedBox(height: 12)],
+          if (loadError != null) ...[
+            MessageText(loadError),
+            const SizedBox(height: 12),
+          ],
           if (cards.isEmpty && !controller.isLoading && loadError == null)
             Padding(
               padding: const EdgeInsets.only(top: 40),
               child: Center(
-                child: Text(emptyText, style: zenFont(ZenFontWeight.medium, size: 12, color: AppColors.formIcon)),
+                child: Text(
+                  emptyText,
+                  style: zenFont(
+                    ZenFontWeight.medium,
+                    size: 12,
+                    color: AppColors.formIcon,
+                  ),
+                ),
               ),
             ),
           if (cards.isEmpty && controller.isLoading)
             const Padding(
               padding: EdgeInsets.only(top: 40),
-              child: Center(child: CircularProgressIndicator(color: AppColors.main)),
+              child: Center(
+                child: CircularProgressIndicator(color: AppColors.main),
+              ),
             ),
           ...cards,
         ],

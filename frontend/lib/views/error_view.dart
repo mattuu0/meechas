@@ -24,20 +24,36 @@ class ErrorView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.warning_amber_rounded, size: 40, color: AppColors.meechaRed),
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 40,
+                color: AppColors.meechaRed,
+              ),
               const SizedBox(height: 16),
-              Text('エラーが発生しました', style: zenFont(ZenFontWeight.medium, size: 16)),
+              Text(
+                'エラーが発生しました',
+                style: zenFont(ZenFontWeight.medium, size: 16),
+              ),
               if (message != null) ...[
                 const SizedBox(height: 8),
                 Text(
                   message!,
                   textAlign: TextAlign.center,
-                  style: zenFont(ZenFontWeight.regular, size: 12, color: AppColors.formIcon),
+                  style: zenFont(
+                    ZenFontWeight.regular,
+                    size: 12,
+                    color: AppColors.formIcon,
+                  ),
                 ),
               ],
               if (onRetry != null) ...[
                 const SizedBox(height: 24),
-                LabelButton(label: '再読み込み', color: AppColors.main, onPressed: onRetry, width: 100),
+                LabelButton(
+                  label: '再読み込み',
+                  color: AppColors.main,
+                  onPressed: onRetry,
+                  width: 100,
+                ),
               ],
             ],
           ),

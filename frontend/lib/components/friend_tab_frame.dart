@@ -40,7 +40,9 @@ class FriendTabFrame extends StatelessWidget {
                   right: BorderSide(color: AppColors.main),
                   bottom: BorderSide(color: AppColors.main),
                 ),
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(16),
+                ),
               ),
               child: child,
             ),
@@ -69,15 +71,21 @@ class FriendTabFrame extends StatelessWidget {
                 child: Container(
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: selectedIndex == index ? Colors.white : Colors.transparent,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+                    color: selectedIndex == index
+                        ? Colors.white
+                        : Colors.transparent,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(10),
+                    ),
                   ),
                   child: Text(
                     tabLabels[index],
                     style: zenFont(
                       ZenFontWeight.bold,
                       size: 14,
-                      color: selectedIndex == index ? AppColors.font : Colors.white,
+                      color: selectedIndex == index
+                          ? AppColors.font
+                          : Colors.white,
                     ),
                   ),
                 ),

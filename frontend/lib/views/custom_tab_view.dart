@@ -18,7 +18,11 @@ class CustomTabView extends StatefulWidget {
 class _CustomTabViewState extends State<CustomTabView> {
   /// タブのアイコン（通常時と、選択中）。
   static const List<String> _tabIcons = ['users', 'map_pin', 'user_circle'];
-  static const List<String> _selectedTabIcons = ['users_fill', 'map_pin_fill', 'user_circle_fill'];
+  static const List<String> _selectedTabIcons = [
+    'users_fill',
+    'map_pin_fill',
+    'user_circle_fill',
+  ];
 
   /// 選択中のタブ。最初はマップ。
   int _selectedIndex = 1;
@@ -31,7 +35,10 @@ class _CustomTabViewState extends State<CustomTabView> {
         children: [
           Positioned.fill(child: _buildBody()),
           const Align(alignment: Alignment.topCenter, child: Header()),
-          Align(alignment: Alignment.bottomCenter, child: _buildTabBar(context)),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: _buildTabBar(context),
+          ),
         ],
       ),
     );
@@ -65,7 +72,11 @@ class _CustomTabViewState extends State<CustomTabView> {
                 onTap: () => setState(() => _selectedIndex = index),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: SvgIcon(_selectedIndex == index ? _selectedTabIcons[index] : _tabIcons[index]),
+                  child: SvgIcon(
+                    _selectedIndex == index
+                        ? _selectedTabIcons[index]
+                        : _tabIcons[index],
+                  ),
                 ),
               ),
           ],

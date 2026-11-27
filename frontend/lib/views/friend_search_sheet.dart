@@ -117,11 +117,19 @@ class _FriendSearchSheetState extends State<FriendSearchSheet> {
             onSubmitted: (_) => _search(),
             decoration: InputDecoration(
               hintText: 'ユーザーネーム',
-              hintStyle: zenFont(ZenFontWeight.regular, size: 12, color: AppColors.formFont),
+              hintStyle: zenFont(
+                ZenFontWeight.regular,
+                size: 12,
+                color: AppColors.formFont,
+              ),
               isDense: true,
               filled: true,
               fillColor: Colors.white,
-              suffixIcon: const Icon(Icons.search, size: 18, color: AppColors.icon),
+              suffixIcon: const Icon(
+                Icons.search,
+                size: 18,
+                color: AppColors.icon,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(5),
                 borderSide: const BorderSide(color: AppColors.main),
@@ -154,13 +162,19 @@ class _FriendSearchSheetState extends State<FriendSearchSheet> {
       return const SizedBox.shrink();
     }
     if (controller.isSearching) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.main));
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.main),
+      );
     }
     if (controller.searchResults.isEmpty) {
       return Center(
         child: Text(
           '該当するユーザーが見つかりません',
-          style: zenFont(ZenFontWeight.medium, size: 12, color: AppColors.formIcon),
+          style: zenFont(
+            ZenFontWeight.medium,
+            size: 12,
+            color: AppColors.formIcon,
+          ),
         ),
       );
     }

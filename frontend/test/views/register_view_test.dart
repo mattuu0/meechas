@@ -27,7 +27,9 @@ void main() {
     await pumpScreen(
       tester,
       const RegisterView(),
-      providers: [ChangeNotifierProvider<SessionController>.value(value: session)],
+      providers: [
+        ChangeNotifierProvider<SessionController>.value(value: session),
+      ],
     );
   }
 
@@ -43,7 +45,10 @@ void main() {
 
   testWidgets('登録に失敗したら、エラーメッセージを表示する', (tester) async {
     await pumpRegister(tester);
-    userRepository.errorToThrow = const ApiException('そのユーザー名は使われています', statusCode: 409);
+    userRepository.errorToThrow = const ApiException(
+      'そのユーザー名は使われています',
+      statusCode: 409,
+    );
 
     await enterTextByKey(tester, 'register_username', 'alice');
     await tapByKey(tester, 'register_button');

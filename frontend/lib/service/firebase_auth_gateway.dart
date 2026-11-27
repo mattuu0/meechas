@@ -6,8 +6,8 @@ import 'auth_gateway.dart';
 /// Firebase Authentication を使った [AuthGateway]。
 class FirebaseAuthGateway implements AuthGateway {
   FirebaseAuthGateway({FirebaseAuth? firebaseAuth, GoogleSignIn? googleSignIn})
-      : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
-        _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
+    : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
+      _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
 
   final FirebaseAuth _firebaseAuth;
   final GoogleSignIn _googleSignIn;
@@ -29,12 +29,22 @@ class FirebaseAuthGateway implements AuthGateway {
 
   @override
   Future<void> signInWithEmail(String email, String password) {
-    return _run(() => _firebaseAuth.signInWithEmailAndPassword(email: email, password: password));
+    return _run(
+      () => _firebaseAuth.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      ),
+    );
   }
 
   @override
   Future<void> signUpWithEmail(String email, String password) {
-    return _run(() => _firebaseAuth.createUserWithEmailAndPassword(email: email, password: password));
+    return _run(
+      () => _firebaseAuth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      ),
+    );
   }
 
   @override
@@ -61,6 +71,50 @@ class FirebaseAuthGateway implements AuthGateway {
   @override
   Future<void> sendPasswordReset(String email) {
     return _run(() => _firebaseAuth.sendPasswordResetEmail(email: email));
+  }
+
+  @override
+  Future<bool> hasPassword() async {
+    final user = _firebaseAuth.currentUser;
+    return user != null &&
+        user.providerData.any((info) => info.providerId == 'password');
+  }
+
+  @override
+  Future<void> changeEmail({
+    required String newEmail,
+    required String currentPassword,
+  }) {
+    return _run(() async {
+      final user = await _reauthenticate(currentPassword);
+      await user.verifyBeforeUpdateEmail(newEmail.trim());
+      return null;
+    });
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) {
+    return _run(() async {
+      final user = await _reauthenticate(currentPassword);
+      await user.updatePassword(newPassword);
+      return null;
+    });
+  }
+
+  /// 現在のパスワードで再認証する（メール・パスワードの変更に必要）。
+  Future<User> _reauthenticate(String currentPassword) async {
+    final user = _firebaseAuth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw const AuthException('ログインし直してください');
+    }
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: currentPassword),
+    );
+    return user;
   }
 
   @override
@@ -91,6 +145,10 @@ class FirebaseAuthGateway implements AuthGateway {
         return 'メールアドレスまたはパスワードが違います';
       case 'email-already-in-use':
         return 'このメールアドレスはすでに使われています';
+      case 'requires-recent-login':
+        return 'ログインし直してからやり直してください';
+      case 'operation-not-allowed':
+        return 'この操作は許可されていません';
       case 'weak-password':
         return 'パスワードは 6 文字以上にしてください';
       case 'too-many-requests':

@@ -22,13 +22,13 @@ class FakeBackend {
   final List<http.Request> requests = [];
 
   ApiClient get client => ApiClient(
-        baseUrl: 'http://api.test',
-        tokenProvider: FakeAccessTokenProvider(),
-        httpClient: MockClient((request) async {
-          requests.add(request);
-          return _respond(request);
-        }),
-      );
+    baseUrl: 'http://api.test',
+    tokenProvider: FakeAccessTokenProvider(),
+    httpClient: MockClient((request) async {
+      requests.add(request);
+      return _respond(request);
+    }),
+  );
 
   http.Request get last => requests.last;
 }
@@ -36,7 +36,9 @@ class FakeBackend {
 void main() {
   group('UserRepository', () {
     test('fetchMe は自分のプロフィールを返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({'user_id': 'id-1', 'username': 'alice'}));
+      final backend = FakeBackend(
+        (request) => jsonResponse({'user_id': 'id-1', 'username': 'alice'}),
+      );
 
       final user = await UserRepository(backend.client).fetchMe();
 
@@ -46,19 +48,29 @@ void main() {
     });
 
     test('fetchMe は未登録（404）なら null を返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({'message': '見つかりません'}, status: 404));
+      final backend = FakeBackend(
+        (request) => jsonResponse({'message': '見つかりません'}, status: 404),
+      );
 
       expect(await UserRepository(backend.client).fetchMe(), isNull);
     });
 
     test('fetchMe は 404 以外のエラーはそのまま投げる', () async {
-      final backend = FakeBackend((request) => jsonResponse({'message': '内部エラー'}, status: 500));
+      final backend = FakeBackend(
+        (request) => jsonResponse({'message': '内部エラー'}, status: 500),
+      );
 
-      await expectLater(UserRepository(backend.client).fetchMe(), throwsA(isA<ApiException>()));
+      await expectLater(
+        UserRepository(backend.client).fetchMe(),
+        throwsA(isA<ApiException>()),
+      );
     });
 
     test('register はユーザー名を POST する', () async {
-      final backend = FakeBackend((request) => jsonResponse({'user_id': 'id-1', 'username': 'alice'}, status: 201));
+      final backend = FakeBackend(
+        (request) =>
+            jsonResponse({'user_id': 'id-1', 'username': 'alice'}, status: 201),
+      );
 
       final user = await UserRepository(backend.client).register('alice');
 
@@ -71,11 +83,13 @@ void main() {
 
   group('FriendRepository', () {
     test('search は username をクエリで渡し、結果を返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({
-            'users': [
-              {'user_id': 'a', 'username': 'alice'},
-            ],
-          }));
+      final backend = FakeBackend(
+        (request) => jsonResponse({
+          'users': [
+            {'user_id': 'a', 'username': 'alice'},
+          ],
+        }),
+      );
 
       final users = await FriendRepository(backend.client).search('ali');
 
@@ -95,7 +109,9 @@ void main() {
       await repository.cancel('u4');
       await repository.delete('u5');
 
-      expect(backend.requests.map((request) => request.method).toSet(), {'POST'});
+      expect(backend.requests.map((request) => request.method).toSet(), {
+        'POST',
+      });
       expect(backend.requests.map((request) => request.url.path), [
         '/friend/send',
         '/friend/accept',
@@ -110,11 +126,17 @@ void main() {
     });
 
     test('list はフレンドの一覧を返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({
-            'friends': [
-              {'user_id': 'a', 'username': 'alice', 'since': '2026-11-27T00:00:00Z'},
-            ],
-          }));
+      final backend = FakeBackend(
+        (request) => jsonResponse({
+          'friends': [
+            {
+              'user_id': 'a',
+              'username': 'alice',
+              'since': '2026-11-27T00:00:00Z',
+            },
+          ],
+        }),
+      );
 
       final friends = await FriendRepository(backend.client).list();
 
@@ -123,12 +145,18 @@ void main() {
     });
 
     test('requests は届いた申請と送った申請を返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({
-            'received': [
-              {'user_id': 'a', 'username': 'alice', 'requested_at': '2026-11-27T00:00:00Z'},
-            ],
-            'sent': [],
-          }));
+      final backend = FakeBackend(
+        (request) => jsonResponse({
+          'received': [
+            {
+              'user_id': 'a',
+              'username': 'alice',
+              'requested_at': '2026-11-27T00:00:00Z',
+            },
+          ],
+          'sent': [],
+        }),
+      );
 
       final requests = await FriendRepository(backend.client).requests();
 
@@ -138,25 +166,37 @@ void main() {
     });
 
     test('エラーは ApiException として投げられる', () async {
-      final backend = FakeBackend((request) => jsonResponse({'message': 'すでに申請中、またはフレンドです'}, status: 409));
+      final backend = FakeBackend(
+        (request) => jsonResponse({'message': 'すでに申請中、またはフレンドです'}, status: 409),
+      );
 
       await expectLater(
         FriendRepository(backend.client).send('u1'),
-        throwsA(isA<ApiException>().having((error) => error.statusCode, 'statusCode', 409)),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            409,
+          ),
+        ),
       );
     });
   });
 
   group('SettingRepository', () {
     test('getRadius は radius_meters を返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({'radius_meters': 500}));
+      final backend = FakeBackend(
+        (request) => jsonResponse({'radius_meters': 500}),
+      );
 
       expect(await SettingRepository(backend.client).getRadius(), 500);
       expect(backend.last.url.path, '/setting/radius');
     });
 
     test('updateRadius は PUT で radius_meters を送る', () async {
-      final backend = FakeBackend((request) => jsonResponse({'radius_meters': 3000}));
+      final backend = FakeBackend(
+        (request) => jsonResponse({'radius_meters': 3000}),
+      );
 
       await SettingRepository(backend.client).updateRadius(3000);
 
@@ -166,11 +206,18 @@ void main() {
     });
 
     test('getIgnoreAreas は除外範囲の一覧を返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({
-            'ignores': [
-              {'name': '自宅', 'latitude': 35.1, 'longitude': 139.2, 'radius_meters': 200},
-            ],
-          }));
+      final backend = FakeBackend(
+        (request) => jsonResponse({
+          'ignores': [
+            {
+              'name': '自宅',
+              'latitude': 35.1,
+              'longitude': 139.2,
+              'radius_meters': 200,
+            },
+          ],
+        }),
+      );
 
       final areas = await SettingRepository(backend.client).getIgnoreAreas();
 
@@ -182,14 +229,24 @@ void main() {
     test('replaceIgnoreAreas は PUT で一覧をすべて送る', () async {
       final backend = FakeBackend((request) => jsonResponse({'ignores': []}));
 
-      await SettingRepository(backend.client).replaceIgnoreAreas(
-        const [IgnoreArea(name: '会社', latitude: 35.0, longitude: 139.0, radiusMeters: 500)],
-      );
+      await SettingRepository(backend.client).replaceIgnoreAreas(const [
+        IgnoreArea(
+          name: '会社',
+          latitude: 35.0,
+          longitude: 139.0,
+          radiusMeters: 500,
+        ),
+      ]);
 
       expect(backend.last.method, 'PUT');
       expect(jsonDecode(backend.last.body), {
         'ignores': [
-          {'name': '会社', 'latitude': 35.0, 'longitude': 139.0, 'radius_meters': 500},
+          {
+            'name': '会社',
+            'latitude': 35.0,
+            'longitude': 139.0,
+            'radius_meters': 500,
+          },
         ],
       });
     });
@@ -205,18 +262,30 @@ void main() {
 
   group('LocationRepository', () {
     test('post は緯度経度を送り、近くのフレンドを返す', () async {
-      final backend = FakeBackend((request) => jsonResponse({
-            'shared': true,
-            'friends': [
-              {'user_id': 'a', 'username': 'alice', 'distance_meters': 50, 'latitude': 35.0, 'longitude': 139.0},
-            ],
-          }));
+      final backend = FakeBackend(
+        (request) => jsonResponse({
+          'shared': true,
+          'friends': [
+            {
+              'user_id': 'a',
+              'username': 'alice',
+              'distance_meters': 50,
+              'latitude': 35.0,
+              'longitude': 139.0,
+            },
+          ],
+        }),
+      );
 
-      final result = await LocationRepository(backend.client).post(35.68, 139.76);
+      final result = await LocationRepository(backend.client)
+          .post(35.68, 139.76);
 
       expect(backend.last.method, 'POST');
       expect(backend.last.url.path, '/location/post');
-      expect(jsonDecode(backend.last.body), {'latitude': 35.68, 'longitude': 139.76});
+      expect(jsonDecode(backend.last.body), {
+        'latitude': 35.68,
+        'longitude': 139.76,
+      });
       expect(result.shared, isTrue);
       expect(result.friends.single.username, 'alice');
     });

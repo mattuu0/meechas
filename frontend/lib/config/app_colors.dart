@@ -31,6 +31,9 @@ class AppColors {
   /// 灰色。
   static const Color meechaGray = Color(0xFFBDBCC1);
 
+  /// 選択中のピン・範囲の色。
+  static const Color selected = Color(0xFFF5A623);
+
   /// 赤（削除・戻るなど）。
   static const Color meechaRed = Color(0xFFDD5E60);
 

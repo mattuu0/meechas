@@ -33,11 +33,23 @@ void main() {
     test('届いた申請と送った申請を分けて読み取る', () {
       final requests = FriendRequests.fromJson({
         'received': [
-          {'user_id': 'a', 'username': 'from_a', 'requested_at': '2026-11-27T00:00:00Z'},
+          {
+            'user_id': 'a',
+            'username': 'from_a',
+            'requested_at': '2026-11-27T00:00:00Z',
+          },
         ],
         'sent': [
-          {'user_id': 'b', 'username': 'to_b', 'requested_at': '2026-11-27T00:00:00Z'},
-          {'user_id': 'c', 'username': 'to_c', 'requested_at': '2026-11-27T00:00:00Z'},
+          {
+            'user_id': 'b',
+            'username': 'to_b',
+            'requested_at': '2026-11-27T00:00:00Z',
+          },
+          {
+            'user_id': 'c',
+            'username': 'to_c',
+            'requested_at': '2026-11-27T00:00:00Z',
+          },
         ],
       });
 
@@ -98,7 +110,12 @@ void main() {
 
   group('IgnoreArea', () {
     test('JSON との変換を往復しても同じ値になる', () {
-      const area = IgnoreArea(name: '自宅', latitude: 35.1, longitude: 139.2, radiusMeters: 200);
+      const area = IgnoreArea(
+        name: '自宅',
+        latitude: 35.1,
+        longitude: 139.2,
+        radiusMeters: 200,
+      );
 
       final restored = IgnoreArea.fromJson(area.toJson());
 
@@ -109,7 +126,11 @@ void main() {
     });
 
     test('名前がなくても空文字として読み取る', () {
-      final area = IgnoreArea.fromJson({'latitude': 35, 'longitude': 139, 'radius_meters': 50});
+      final area = IgnoreArea.fromJson({
+        'latitude': 35,
+        'longitude': 139,
+        'radius_meters': 50,
+      });
 
       expect(area.name, '');
     });

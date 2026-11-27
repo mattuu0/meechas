@@ -12,6 +12,10 @@ class SvgIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset('assets/images/$name.svg', width: width, height: height);
+    return SvgPicture.asset(
+      'assets/images/$name.svg',
+      width: width,
+      height: height,
+    );
   }
 }

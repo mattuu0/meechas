@@ -32,7 +32,10 @@ void showMessage(BuildContext context, String message) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message, style: zenFont(ZenFontWeight.medium, size: 12, color: Colors.white)),
+        content: Text(
+          message,
+          style: zenFont(ZenFontWeight.medium, size: 12, color: Colors.white),
+        ),
         backgroundColor: AppColors.font,
         behavior: SnackBarBehavior.floating,
       ),

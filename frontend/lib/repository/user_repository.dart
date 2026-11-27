@@ -21,10 +21,21 @@ class UserRepository {
     }
   }
 
+  /// ユーザー名を変更する。
+  Future<AppUser> updateUsername(String username) async {
+    final json = await _apiClient.put(
+      '/user/me',
+      body: {'username': username},
+    ) as Map<String, dynamic>;
+    return AppUser.fromJson(json);
+  }
+
   /// 初回ログイン後に、ユーザー名を登録する。
   Future<AppUser> register(String username) async {
-    final json = await _apiClient.post('/user/me', body: {'username': username})
-        as Map<String, dynamic>;
+    final json = await _apiClient.post(
+      '/user/me',
+      body: {'username': username},
+    ) as Map<String, dynamic>;
     return AppUser.fromJson(json);
   }
 }

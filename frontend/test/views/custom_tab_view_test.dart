@@ -49,7 +49,8 @@ void main() {
     final session = SessionController(
       gateway: FakeAuthGateway(signedIn: true),
       tokenProvider: FakeAccessTokenProvider(),
-      userRepository: FakeUserRepository()..me = const AppUser(userId: 'u1', username: 'alice'),
+      userRepository: FakeUserRepository()
+        ..me = const AppUser(userId: 'u1', username: 'alice'),
     );
     await session.initialize();
 
@@ -58,11 +59,18 @@ void main() {
       const CustomTabView(),
       providers: [
         ChangeNotifierProvider<SessionController>.value(value: session),
-        ChangeNotifierProvider<FriendController>(create: (context) => FriendController(FakeFriendRepository())),
-        ChangeNotifierProvider<SettingController>(
-          create: (context) => SettingController(repository: FakeSettingRepository(), preferences: FakePreferenceStore()),
+        ChangeNotifierProvider<FriendController>(
+          create: (context) => FriendController(FakeFriendRepository()),
         ),
-        ChangeNotifierProvider<NearbyFriendController>.value(value: nearbyController),
+        ChangeNotifierProvider<SettingController>(
+          create: (context) => SettingController(
+            repository: FakeSettingRepository(),
+            preferences: FakePreferenceStore(),
+          ),
+        ),
+        ChangeNotifierProvider<NearbyFriendController>.value(
+          value: nearbyController,
+        ),
       ],
     );
   }
@@ -98,7 +106,10 @@ void main() {
 
     // backend から、近くのフレンドが 1 人いる結果が届いた状況を再現する。
     locationRepository.results.add(
-      LocationResult(shared: true, friends: [nearbyFriend('f1', username: 'bob')]),
+      LocationResult(
+        shared: true,
+        friends: [nearbyFriend('f1', username: 'bob')],
+      ),
     );
     await monitor.start();
     locationProvider.controller.add(const GeoPoint(35.0, 139.0));

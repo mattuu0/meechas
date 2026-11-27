@@ -127,6 +127,49 @@ class SessionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// ユーザー名を変更する。失敗したらエラーメッセージを返す。
+  Future<String?> updateUsername(String username) async {
+    try {
+      _user = await _userRepository.updateUsername(username.trim());
+      notifyListeners();
+      return null;
+    } on ApiException catch (error) {
+      return error.message;
+    }
+  }
+
+  /// パスワードを持つアカウント（メール登録）かどうか。
+  Future<bool> hasPassword() => _gateway.hasPassword();
+
+  /// メールアドレスを変更する。失敗したらエラーメッセージを返す。
+  Future<String?> changeEmail(String newEmail, String currentPassword) async {
+    try {
+      await _gateway.changeEmail(
+        newEmail: newEmail,
+        currentPassword: currentPassword,
+      );
+      return null;
+    } on AuthException catch (error) {
+      return error.message;
+    }
+  }
+
+  /// パスワードを変更する。失敗したらエラーメッセージを返す。
+  Future<String?> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    try {
+      await _gateway.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+      return null;
+    } on AuthException catch (error) {
+      return error.message;
+    }
+  }
+
   /// ログアウトする。
   Future<void> signOut() async {
     await _gateway.signOut();

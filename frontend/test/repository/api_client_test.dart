@@ -33,7 +33,10 @@ void main() {
 
     expect(body, {'ok': true});
     expect(received.method, 'GET');
-    expect(received.url.toString(), 'http://api.test/ping?name=%E5%B1%B1%E7%94%B0');
+    expect(
+      received.url.toString(),
+      'http://api.test/ping?name=%E5%B1%B1%E7%94%B0',
+    );
     expect(received.headers['Authorization'], 'Bearer abc');
     expect(received.headers['Content-Type'], contains('application/json'));
   });
@@ -72,14 +75,18 @@ void main() {
     final client = ApiClient(
       baseUrl: 'http://api.test',
       tokenProvider: FakeAccessTokenProvider(),
-      httpClient: MockClient((request) async => jsonResponse({'message': 'すでにフレンドです'}, status: 409)),
+      httpClient: MockClient(
+        (request) async => jsonResponse({'message': 'すでにフレンドです'}, status: 409),
+      ),
     );
 
     await expectLater(
       client.post('/friend/send', body: {'user_id': 'x'}),
-      throwsA(isA<ApiException>()
-          .having((error) => error.statusCode, 'statusCode', 409)
-          .having((error) => error.message, 'message', 'すでにフレンドです')),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.statusCode, 'statusCode', 409)
+            .having((error) => error.message, 'message', 'すでにフレンドです'),
+      ),
     );
   });
 
@@ -87,12 +94,20 @@ void main() {
     final client = ApiClient(
       baseUrl: 'http://api.test',
       tokenProvider: FakeAccessTokenProvider(),
-      httpClient: MockClient((request) async => http.Response('<html>Bad Gateway</html>', 502)),
+      httpClient: MockClient(
+        (request) async => http.Response('<html>Bad Gateway</html>', 502),
+      ),
     );
 
     await expectLater(
       client.get('/x'),
-      throwsA(isA<ApiException>().having((error) => error.message, 'message', contains('502'))),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.message,
+          'message',
+          contains('502'),
+        ),
+      ),
     );
   });
 
@@ -100,14 +115,18 @@ void main() {
     final client = ApiClient(
       baseUrl: 'http://api.test',
       tokenProvider: FakeAccessTokenProvider(),
-      httpClient: MockClient((request) async => throw http.ClientException('offline')),
+      httpClient: MockClient(
+        (request) async => throw http.ClientException('offline'),
+      ),
     );
 
     await expectLater(
       client.get('/x'),
-      throwsA(isA<ApiException>()
-          .having((error) => error.statusCode, 'statusCode', isNull)
-          .having((error) => error.message, 'message', contains('接続'))),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.statusCode, 'statusCode', isNull)
+            .having((error) => error.message, 'message', contains('接続')),
+      ),
     );
   });
 
@@ -122,7 +141,16 @@ void main() {
       }),
     );
 
-    await expectLater(client.get('/x'), throwsA(isA<ApiException>().having((error) => error.isUnauthorized, 'isUnauthorized', isTrue)));
+    await expectLater(
+      client.get('/x'),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.isUnauthorized,
+          'isUnauthorized',
+          isTrue,
+        ),
+      ),
+    );
     expect(requestCount, 0);
   });
 
@@ -135,7 +163,9 @@ void main() {
       httpClient: MockClient((request) async {
         requestCount++;
         // 1 回目は 401、2 回目は成功。
-        return requestCount == 1 ? jsonResponse({'message': '期限切れ'}, status: 401) : jsonResponse({'ok': true});
+        return requestCount == 1
+            ? jsonResponse({'message': '期限切れ'}, status: 401)
+            : jsonResponse({'ok': true});
       }),
     );
 
@@ -157,7 +187,16 @@ void main() {
       }),
     );
 
-    await expectLater(client.get('/x'), throwsA(isA<ApiException>().having((error) => error.isUnauthorized, 'isUnauthorized', isTrue)));
+    await expectLater(
+      client.get('/x'),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.isUnauthorized,
+          'isUnauthorized',
+          isTrue,
+        ),
+      ),
+    );
     expect(requestCount, 2);
   });
 }

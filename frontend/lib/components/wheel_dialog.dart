@@ -44,7 +44,9 @@ class _WheelDialogState extends State<WheelDialog> {
     super.initState();
     final index = widget.options.indexOf(widget.initialValue);
     _selectedIndex = index < 0 ? 0 : index;
-    _scrollController = FixedExtentScrollController(initialItem: _selectedIndex);
+    _scrollController = FixedExtentScrollController(
+      initialItem: _selectedIndex,
+    );
   }
 
   @override
@@ -77,7 +79,10 @@ class _WheelDialogState extends State<WheelDialog> {
             ),
             child: Column(
               children: [
-                Text(widget.title, style: zenFont(ZenFontWeight.medium, size: 12)),
+                Text(
+                  widget.title,
+                  style: zenFont(ZenFontWeight.medium, size: 12),
+                ),
                 const SizedBox(height: 16),
                 Expanded(child: _buildWheel()),
                 const SizedBox(height: 16),
@@ -85,7 +90,10 @@ class _WheelDialogState extends State<WheelDialog> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     BackButtonLabel(onPressed: widget.onCancel),
-                    NextButtonLabel(onPressed: () => widget.onConfirm(widget.options[_selectedIndex])),
+                    NextButtonLabel(
+                      onPressed: () =>
+                          widget.onConfirm(widget.options[_selectedIndex]),
+                    ),
                   ],
                 ),
               ],
@@ -114,11 +122,17 @@ class _WheelDialogState extends State<WheelDialog> {
           itemExtent: 36,
           perspective: 0.004,
           physics: const FixedExtentScrollPhysics(),
-          onSelectedItemChanged: (index) => setState(() => _selectedIndex = index),
+          onSelectedItemChanged: (index) =>
+              setState(() => _selectedIndex = index),
           childDelegate: ListWheelChildListDelegate(
             children: [
               for (final option in widget.options)
-                Center(child: Text('$option', style: zenFont(ZenFontWeight.medium, size: 16))),
+                Center(
+                  child: Text(
+                    '$option',
+                    style: zenFont(ZenFontWeight.medium, size: 16),
+                  ),
+                ),
             ],
           ),
         ),

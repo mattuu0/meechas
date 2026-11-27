@@ -61,17 +61,25 @@ class _LoginViewState extends State<LoginView> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: GestureDetector(
-                      onTap: () => session.sendPasswordReset(_emailController.text),
+                      onTap: () =>
+                          session.sendPasswordReset(_emailController.text),
                       child: Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
                           'パスワードを忘れた方はこちら',
-                          style: zenFont(ZenFontWeight.medium, size: 10, color: AppColors.formIcon),
+                          style: zenFont(
+                            ZenFontWeight.medium,
+                            size: 10,
+                            color: AppColors.formIcon,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  if (errorMessage != null) ...[const SizedBox(height: 16), MessageText(errorMessage)],
+                  if (errorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    MessageText(errorMessage),
+                  ],
                   if (noticeMessage != null) ...[
                     const SizedBox(height: 16),
                     MessageText(noticeMessage, isError: false),
@@ -89,10 +97,17 @@ class _LoginViewState extends State<LoginView> {
                     key: const Key('sign_up_button'),
                     onTap: session.isBusy
                         ? null
-                        : () => session.signUpWithEmail(_emailController.text.trim(), _passwordController.text),
+                        : () => session.signUpWithEmail(
+                            _emailController.text.trim(),
+                            _passwordController.text,
+                          ),
                     child: Text(
                       'アカウントを新規登録',
-                      style: zenFont(ZenFontWeight.medium, size: 12, color: AppColors.main),
+                      style: zenFont(
+                        ZenFontWeight.medium,
+                        size: 12,
+                        color: AppColors.main,
+                      ),
                     ),
                   ),
                 ],
@@ -110,7 +125,10 @@ class _LoginViewState extends State<LoginView> {
       key: const Key('login_button'),
       onTap: session.isBusy
           ? null
-          : () => session.signInWithEmail(_emailController.text.trim(), _passwordController.text),
+          : () => session.signInWithEmail(
+              _emailController.text.trim(),
+              _passwordController.text,
+            ),
       child: Container(
         width: 95,
         height: 45,
@@ -118,15 +136,31 @@ class _LoginViewState extends State<LoginView> {
         decoration: BoxDecoration(
           color: AppColors.main,
           borderRadius: BorderRadius.circular(10),
-          boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 2, offset: Offset(0, 4))],
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 2,
+              offset: Offset(0, 4),
+            ),
+          ],
         ),
         child: session.isBusy
             ? const SizedBox(
                 width: 20,
                 height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
-            : Text('ログイン', style: zenFont(ZenFontWeight.bold, size: 16, color: Colors.white)),
+            : Text(
+                'ログイン',
+                style: zenFont(
+                  ZenFontWeight.bold,
+                  size: 16,
+                  color: Colors.white,
+                ),
+              ),
       ),
     );
   }
@@ -155,7 +189,10 @@ class _LoginViewState extends State<LoginView> {
             isDense: true,
             filled: true,
             fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 10,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(5),
               borderSide: const BorderSide(color: AppColors.formBorder),

@@ -5,7 +5,10 @@ import 'package:meecha/service/location_diff_detector.dart';
 import '../fakes.dart';
 
 LocationResult resultOf(List<String> userIds) {
-  return LocationResult(shared: true, friends: [for (final userId in userIds) nearbyFriend(userId)]);
+  return LocationResult(
+    shared: true,
+    friends: [for (final userId in userIds) nearbyFriend(userId)],
+  );
 }
 
 List<String> addedIds(LocationDiffDetector detector, LocationResult? result) {

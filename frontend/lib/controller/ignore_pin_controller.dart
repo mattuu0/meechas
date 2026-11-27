@@ -13,6 +13,9 @@ import '../service/location_provider.dart';
 /// 2. ＋ボタン → 半径を選ぶダイアログ
 /// 3. 「決定」→ 編集モード。地図をタップしてピンを置き、ドラッグで位置を調整する
 /// 4. 「決定」で保存、「戻る」で編集前の状態に戻す
+///
+/// 置いたあとのピンは、タップして選択できる。選択すると色が変わり、
+/// 「移動」「範囲（半径の変更）」「削除」を選べる。
 class IgnorePinController extends ChangeNotifier {
   IgnorePinController(this._repository);
 
@@ -36,6 +39,17 @@ class IgnorePinController extends ChangeNotifier {
   int _selectedRadius = 50;
   IgnorePin? _pinToDelete;
 
+  /// 選択中のピンの ID。なければ null。
+  String? _selectedPinId;
+
+  /// 選択中のピンを移動している最中か。
+  bool _isMoving = false;
+
+  /// 移動を始める前のピン。「戻る」で元に戻すために覚えておく。
+  List<IgnorePin> _pinsBeforeMoving = const [];
+
+  bool _isRadiusDialogOpen = false;
+
   List<IgnorePin> get pins => _pins;
 
   /// ＋ボタンを表示するか。
@@ -55,6 +69,30 @@ class IgnorePinController extends ChangeNotifier {
 
   /// ダイアログで選んだ半径（メートル）。新しく置くピンに使う。
   int get selectedRadius => _selectedRadius;
+
+  /// 選択中のピンの ID。
+  String? get selectedPinId => _selectedPinId;
+
+  /// 選択中のピン。なければ null。
+  IgnorePin? get selectedPin {
+    for (final pin in _pins) {
+      if (pin.id == _selectedPinId) {
+        return pin;
+      }
+    }
+    return null;
+  }
+
+  /// 選択中のピンを移動している最中か。
+  bool get isMoving => _isMoving;
+
+  /// 選択中のピンの半径を変えるダイアログを表示するか。
+  bool get isRadiusDialogOpen => _isRadiusDialogOpen;
+
+  /// そのピンを、ドラッグで動かしてよいか。
+  /// 追加の編集中はすべてのピン、移動中は選択中のピンだけ動かせる。
+  bool canDrag(String pinId) =>
+      _isDragging || (_isMoving && pinId == _selectedPinId);
 
   /// 削除の確認を表示しているピン。なければ null。
   IgnorePin? get pinToDelete => _pinToDelete;
@@ -99,6 +137,7 @@ class IgnorePinController extends ChangeNotifier {
   void confirmDialog(int radiusMeters) {
     _selectedRadius = radiusMeters;
     _pinsBeforeEditing = _pins;
+    _selectedPinId = null;
     _isDialogOpen = false;
     _isEditing = true;
     _isPinModeEnabled = true;
@@ -128,14 +167,108 @@ class IgnorePinController extends ChangeNotifier {
   /// ピンをドラッグして動かした。
   void movePin(String pinId, GeoPoint point) {
     _pins = [
-      for (final pin in _pins) pin.id == pinId ? pin.copyWith(point: point) : pin,
+      for (final pin in _pins)
+        pin.id == pinId ? pin.copyWith(point: point) : pin,
     ];
     notifyListeners();
   }
 
-  /// ピンをタップした。編集中でなければ、削除の確認を出す。
+  /// ピンをタップした。編集中でなければ選択する（選択中のピンをもう一度タップすると解除する）。
+  void selectPin(String pinId) {
+    if (_isPinModeEnabled || _isDragging || _isMoving || _isRadiusDialogOpen) {
+      return;
+    }
+    _selectedPinId = _selectedPinId == pinId ? null : pinId;
+    notifyListeners();
+  }
+
+  /// 選択を解除する（地図の何もないところをタップしたとき、「閉じる」を押したとき）。
+  void clearSelection() {
+    if (_isMoving || _isRadiusDialogOpen || _selectedPinId == null) {
+      return;
+    }
+    _selectedPinId = null;
+    notifyListeners();
+  }
+
+  /// 「移動」を押した。選択中のピンを動かせるようにする。
+  void startMove() {
+    if (selectedPin == null) {
+      return;
+    }
+    _pinsBeforeMoving = _pins;
+    _isMoving = true;
+    _showPlusButton = false;
+    notifyListeners();
+  }
+
+  /// 移動中に、地図をタップした。選択中のピンをその場所へ移す。
+  void moveSelectedTo(GeoPoint point) {
+    final id = _selectedPinId;
+    if (_isMoving && id != null) {
+      movePin(id, point);
+    }
+  }
+
+  /// 移動の「決定」。保存して、移動を終える（選択は続ける）。失敗したらエラーメッセージを返す。
+  Future<String?> finishMove() async {
+    final error = await save();
+    if (error == null) {
+      _isMoving = false;
+      _showPlusButton = true;
+      notifyListeners();
+    }
+    return error;
+  }
+
+  /// 移動の「戻る」。移動前の位置に戻す。
+  void cancelMove() {
+    _pins = _pinsBeforeMoving;
+    _isMoving = false;
+    _showPlusButton = true;
+    notifyListeners();
+  }
+
+  /// 「範囲」を押した。半径を選ぶダイアログを開く。
+  void openRadiusDialog() {
+    if (selectedPin == null || _isMoving) {
+      return;
+    }
+    _isRadiusDialogOpen = true;
+    _showPlusButton = false;
+    notifyListeners();
+  }
+
+  /// 半径のダイアログを閉じた。
+  void cancelRadiusDialog() {
+    _isRadiusDialogOpen = false;
+    _showPlusButton = true;
+    notifyListeners();
+  }
+
+  /// 半径を決定した。選択中のピンの半径を変えて保存する。失敗したら元に戻し、エラーメッセージを返す。
+  Future<String?> updateSelectedRadius(int radiusMeters) async {
+    final id = _selectedPinId;
+    final before = _pins;
+    _isRadiusDialogOpen = false;
+    _showPlusButton = true;
+    _pins = [
+      for (final pin in _pins)
+        pin.id == id ? pin.copyWith(radiusMeters: radiusMeters) : pin,
+    ];
+    notifyListeners();
+
+    final error = await save();
+    if (error != null) {
+      _pins = before;
+      notifyListeners();
+    }
+    return error;
+  }
+
+  /// 選択中のピンの削除を求める。編集中でなければ、削除の確認を出す。
   void requestDelete(String pinId) {
-    if (_isPinModeEnabled || _isDragging) {
+    if (_isPinModeEnabled || _isDragging || _isMoving || _isRadiusDialogOpen) {
       return;
     }
     for (final pin in _pins) {
@@ -153,6 +286,9 @@ class IgnorePinController extends ChangeNotifier {
     _pinToDelete = null;
     if (target != null) {
       _pins = _pins.where((pin) => pin.id != target.id).toList();
+      if (_selectedPinId == target.id) {
+        _selectedPinId = null;
+      }
     }
     notifyListeners();
     return save();
@@ -184,7 +320,9 @@ class IgnorePinController extends ChangeNotifier {
   /// いまのピンを、除外範囲として backend にすべて保存する。失敗したらエラーメッセージを返す。
   Future<String?> save() async {
     try {
-      await _repository.replaceIgnoreAreas(_pins.map((pin) => pin.toArea()).toList());
+      await _repository.replaceIgnoreAreas(
+        _pins.map((pin) => pin.toArea()).toList(),
+      );
       return null;
     } on ApiException catch (error) {
       return error.message;

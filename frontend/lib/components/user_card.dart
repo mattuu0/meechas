@@ -53,10 +53,20 @@ class UserCard extends StatelessWidget {
                       Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(color: AppColors.formFont, shape: BoxShape.circle),
+                        decoration: const BoxDecoration(
+                          color: AppColors.formFont,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                       const SizedBox(width: 2),
-                      Text(subtitle!, style: zenFont(ZenFontWeight.medium, size: 9, color: AppColors.formIcon)),
+                      Text(
+                        subtitle!,
+                        style: zenFont(
+                          ZenFontWeight.medium,
+                          size: 9,
+                          color: AppColors.formIcon,
+                        ),
+                      ),
                     ],
                   ),
                 Text(

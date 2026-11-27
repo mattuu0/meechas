@@ -32,8 +32,14 @@ class LabelButton extends StatelessWidget {
         width: width,
         height: height,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(5)),
-        child: Text(label, style: zenFont(weight, size: fontSize, color: Colors.white)),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          label,
+          style: zenFont(weight, size: fontSize, color: Colors.white),
+        ),
       ),
     );
   }
@@ -47,7 +53,11 @@ class BackButtonLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LabelButton(label: '戻る', color: AppColors.meechaRed, onPressed: onPressed);
+    return LabelButton(
+      label: '戻る',
+      color: AppColors.meechaRed,
+      onPressed: onPressed,
+    );
   }
 }
 
@@ -59,13 +69,21 @@ class NextButtonLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LabelButton(label: '決定', color: AppColors.main, onPressed: onPressed);
+    return LabelButton(
+      label: '決定',
+      color: AppColors.main,
+      onPressed: onPressed,
+    );
   }
 }
 
 /// フレンド申請の「申請」ボタン。申請済みなら灰色にして押せなくする。
 class RequestButton extends StatelessWidget {
-  const RequestButton({super.key, required this.onPressed, this.isRequested = false});
+  const RequestButton({
+    super.key,
+    required this.onPressed,
+    this.isRequested = false,
+  });
 
   final VoidCallback onPressed;
   final bool isRequested;
@@ -113,7 +131,10 @@ class CircleIconButton extends StatelessWidget {
         child: Container(
           width: 24,
           height: 24,
-          decoration: BoxDecoration(color: backgroundColor, shape: BoxShape.circle),
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            shape: BoxShape.circle,
+          ),
           child: Icon(icon, size: 12, color: iconColor),
         ),
       ),

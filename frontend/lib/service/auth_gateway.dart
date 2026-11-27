@@ -39,6 +39,22 @@ abstract class AuthGateway {
   /// パスワード再設定のメールを送る。
   Future<void> sendPasswordReset(String email);
 
+  /// パスワードを持つアカウント（メール登録）かどうか。Google ログインだけのアカウントは false。
+  Future<bool> hasPassword();
+
+  /// メールアドレスを変更する。本人確認のため、現在のパスワードが必要。
+  /// 確認メールを送り、メール内のリンクを開くと変更が確定する。
+  Future<void> changeEmail({
+    required String newEmail,
+    required String currentPassword,
+  });
+
+  /// パスワードを変更する。本人確認のため、現在のパスワードが必要。
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
   /// ログアウトする。
   Future<void> signOut();
 }

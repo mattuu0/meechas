@@ -16,7 +16,8 @@ void main() {
 
   setUp(() {
     gateway = FakeAuthGateway();
-    userRepository = FakeUserRepository()..me = const AppUser(userId: 'u1', username: 'alice');
+    userRepository = FakeUserRepository()
+      ..me = const AppUser(userId: 'u1', username: 'alice');
     session = SessionController(
       gateway: gateway,
       tokenProvider: FakeAccessTokenProvider(),
@@ -28,7 +29,9 @@ void main() {
     return pumpScreen(
       tester,
       const LoginView(),
-      providers: [ChangeNotifierProvider<SessionController>.value(value: session)],
+      providers: [
+        ChangeNotifierProvider<SessionController>.value(value: session),
+      ],
     );
   }
 
@@ -44,8 +47,12 @@ void main() {
   testWidgets('パスワードは伏せ字で入力される', (tester) async {
     await pumpLogin(tester);
 
-    final passwordField = tester.widget<TextField>(find.byKey(const Key('login_password')));
-    final emailField = tester.widget<TextField>(find.byKey(const Key('login_email')));
+    final passwordField = tester.widget<TextField>(
+      find.byKey(const Key('login_password')),
+    );
+    final emailField = tester.widget<TextField>(
+      find.byKey(const Key('login_email')),
+    );
 
     expect(passwordField.obscureText, isTrue);
     expect(emailField.obscureText, isFalse);

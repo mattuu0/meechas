@@ -25,7 +25,7 @@ class LoginResult {
 /// auth サービスの API 呼び出し。
 class AuthApi {
   AuthApi({required this.baseUrl, http.Client? httpClient})
-      : _httpClient = httpClient ?? http.Client();
+    : _httpClient = httpClient ?? http.Client();
 
   /// auth サービスの URL（末尾のスラッシュなし）。
   final String baseUrl;

@@ -25,7 +25,12 @@ class FriendMapPin extends StatelessWidget {
           const SvgIcon('friend_pin'),
           Padding(
             padding: const EdgeInsets.only(top: 2, right: 1),
-            child: UserAvatar(name: name, size: 37, borderColor: AppColors.main, borderWidth: 0),
+            child: UserAvatar(
+              name: name,
+              size: 37,
+              borderColor: AppColors.main,
+              borderWidth: 0,
+            ),
           ),
         ],
       ),

@@ -12,9 +12,17 @@ class GradientOverlays extends StatelessWidget {
     return const IgnorePointer(
       child: Column(
         children: [
-          _FadeBox(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [AppColors.bg, Color(0x00F6FFFC)]),
+          _FadeBox(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppColors.bg, Color(0x00F6FFFC)],
+          ),
           Spacer(),
-          _FadeBox(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00F6FFFC), AppColors.bg]),
+          _FadeBox(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0x00F6FFFC), AppColors.bg],
+          ),
         ],
       ),
     );
@@ -22,7 +30,11 @@ class GradientOverlays extends StatelessWidget {
 }
 
 class _FadeBox extends StatelessWidget {
-  const _FadeBox({required this.begin, required this.end, required this.colors});
+  const _FadeBox({
+    required this.begin,
+    required this.end,
+    required this.colors,
+  });
 
   final Alignment begin;
   final Alignment end;

@@ -11,10 +11,14 @@ class FriendRepository {
 
   /// ユーザー名の前方一致でユーザーを検索する。
   Future<List<AppUser>> search(String username) async {
-    final json = await _apiClient.get('/friend/search', query: {'username': username})
-        as Map<String, dynamic>;
+    final json = await _apiClient.get(
+      '/friend/search',
+      query: {'username': username},
+    ) as Map<String, dynamic>;
     final users = json['users'] as List<dynamic>? ?? const <dynamic>[];
-    return users.map((user) => AppUser.fromJson(user as Map<String, dynamic>)).toList();
+    return users
+        .map((user) => AppUser.fromJson(user as Map<String, dynamic>))
+        .toList();
   }
 
   /// フレンド申請を送る。
@@ -36,12 +40,15 @@ class FriendRepository {
   Future<List<Friend>> list() async {
     final json = await _apiClient.get('/friend/list') as Map<String, dynamic>;
     final friends = json['friends'] as List<dynamic>? ?? const <dynamic>[];
-    return friends.map((friend) => Friend.fromJson(friend as Map<String, dynamic>)).toList();
+    return friends
+        .map((friend) => Friend.fromJson(friend as Map<String, dynamic>))
+        .toList();
   }
 
   /// 申請中の一覧（届いた申請と、送った申請）を取得する。
   Future<FriendRequests> requests() async {
-    final json = await _apiClient.get('/friend/requests') as Map<String, dynamic>;
+    final json =
+        await _apiClient.get('/friend/requests') as Map<String, dynamic>;
     return FriendRequests.fromJson(json);
   }
 

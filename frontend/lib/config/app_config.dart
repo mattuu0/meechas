@@ -1,5 +1,3 @@
-import 'dart:io' show Platform;
-
 /// ログインに使う認証基盤の種類。
 enum AuthMode {
   /// Firebase Authentication（メール＋パスワード、Google ログイン）。
@@ -21,10 +19,10 @@ class AppConfig {
     required this.locationPostInterval,
   });
 
-  /// backend（api）の URL。例: http://localhost:8080
+  /// backend（api）の URL。既定: http://r620.saury-wage.ts.net:28080
   final String apiBaseUrl;
 
-  /// auth サービスの URL。例: http://localhost:8081
+  /// auth サービスの URL。既定: http://r620.saury-wage.ts.net:28081
   final String authBaseUrl;
 
   /// ログインに使う認証基盤。
@@ -35,16 +33,22 @@ class AppConfig {
 
   /// ビルド時の --dart-define と実行環境から設定を作る。
   factory AppConfig.fromEnvironment() {
-    // Android のエミュレーターから、開発マシン（ホスト）へは localhost ではなく 10.0.2.2 でつながる。
-    final defaultHost = Platform.isAndroid ? '10.0.2.2' : 'localhost';
+    // 既定の接続先は Tailscale 上の開発サーバー（docker-compose の API_PORT / AUTH_PORT）。
+    // 別の場所につなぐときは --dart-define=API_BASE_URL=... / AUTH_BASE_URL=... で上書きする。
+    const defaultHost = 'r620.saury-wage.ts.net';
 
     const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
     const authBaseUrl = String.fromEnvironment('AUTH_BASE_URL');
-    const authModeName = String.fromEnvironment('AUTH_MODE', defaultValue: 'firebase');
+    const authModeName = String.fromEnvironment(
+      'AUTH_MODE',
+      defaultValue: 'firebase',
+    );
 
     return AppConfig(
-      apiBaseUrl: apiBaseUrl.isEmpty ? 'http://$defaultHost:8080' : apiBaseUrl,
-      authBaseUrl: authBaseUrl.isEmpty ? 'http://$defaultHost:8081' : authBaseUrl,
+      apiBaseUrl: apiBaseUrl.isEmpty ? 'http://$defaultHost:28080' : apiBaseUrl,
+      authBaseUrl: authBaseUrl.isEmpty
+          ? 'http://$defaultHost:28081'
+          : authBaseUrl,
       authMode: authModeName == 'dev' ? AuthMode.dev : AuthMode.firebase,
       locationPostInterval: const Duration(seconds: 3),
     );

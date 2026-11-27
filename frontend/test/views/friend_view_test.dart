@@ -13,11 +13,19 @@ import '../fakes.dart';
 import '../widget_helpers.dart';
 
 Friend friendOf(String userId, String username) {
-  return Friend(userId: userId, username: username, since: DateTime.utc(2026, 11, 27));
+  return Friend(
+    userId: userId,
+    username: username,
+    since: DateTime.utc(2026, 11, 27),
+  );
 }
 
 PendingRequest requestOf(String userId, String username) {
-  return PendingRequest(userId: userId, username: username, requestedAt: DateTime.utc(2026, 11, 27));
+  return PendingRequest(
+    userId: userId,
+    username: username,
+    requestedAt: DateTime.utc(2026, 11, 27),
+  );
 }
 
 void main() {
@@ -34,7 +42,11 @@ void main() {
     await pumpScreen(
       tester,
       const FriendView(),
-      providers: [ChangeNotifierProvider<FriendController>(create: (context) => FriendController(repository))],
+      providers: [
+        ChangeNotifierProvider<FriendController>(
+          create: (context) => FriendController(repository),
+        ),
+      ],
     );
     await tester.pumpAndSettle();
   }
@@ -62,12 +74,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.calls, contains('delete:f1'));
-    expect(repository.calls.where((call) => call == 'list').length, greaterThanOrEqualTo(2));
+    expect(
+      repository.calls.where((call) => call == 'list').length,
+      greaterThanOrEqualTo(2),
+    );
   });
 
   testWidgets('操作が失敗したら、エラーメッセージを表示する', (tester) async {
     await pumpFriendView(tester);
-    repository.errorToThrow = const ApiException('フレンドではありません', statusCode: 404);
+    repository.errorToThrow = const ApiException(
+      'フレンドではありません',
+      statusCode: 404,
+    );
 
     await tester.tap(find.byType(NoButton).first);
     await tester.pumpAndSettle();
@@ -132,11 +150,16 @@ void main() {
       await tester.tap(find.byKey(const Key('search_button')));
       await tester.pumpAndSettle();
 
-      expect(repository.calls.where((call) => call.startsWith('search')), isEmpty);
+      expect(
+        repository.calls.where((call) => call.startsWith('search')),
+        isEmpty,
+      );
     });
 
     testWidgets('入力して検索すると、結果が表示され、申請を送れる', (tester) async {
-      repository.searchResults = [const AppUser(userId: 'u1', username: 'alice_2')];
+      repository.searchResults = [
+        const AppUser(userId: 'u1', username: 'alice_2'),
+      ];
       await openSearchSheet(tester);
 
       await enterTextByKey(tester, 'search_field', 'ali');
@@ -163,11 +186,16 @@ void main() {
     });
 
     testWidgets('申請に失敗したら、エラーメッセージを表示し、申請済みにしない', (tester) async {
-      repository.searchResults = [const AppUser(userId: 'u1', username: 'alice_2')];
+      repository.searchResults = [
+        const AppUser(userId: 'u1', username: 'alice_2'),
+      ];
       await openSearchSheet(tester);
       await enterTextByKey(tester, 'search_field', 'ali');
       await tapByKey(tester, 'search_button');
-      repository.errorToThrow = const ApiException('すでにフレンド申請中、またはフレンドです', statusCode: 409);
+      repository.errorToThrow = const ApiException(
+        'すでにフレンド申請中、またはフレンドです',
+        statusCode: 409,
+      );
 
       await tester.tap(find.text('申請'));
       await tester.pumpAndSettle();

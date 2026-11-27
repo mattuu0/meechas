@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show TextButton;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meecha/controller/nearby_friend_controller.dart';
 import 'package:meecha/model/ignore_area.dart';
@@ -15,7 +16,6 @@ import '../widget_helpers.dart';
 
 /// 現在地（地図の中心になる場所）。
 const GeoPoint userPoint = GeoPoint(35.0, 139.0);
-
 
 /// 地図をタップ・ドラッグした後に、画面を更新する。
 ///
@@ -50,13 +50,18 @@ void main() {
     await monitor.dispose();
   });
 
-  Future<void> pumpPrivateRange(WidgetTester tester, {bool hasLocation = true}) async {
+  Future<void> pumpPrivateRange(
+    WidgetTester tester, {
+    bool hasLocation = true,
+  }) async {
     await pumpScreen(
       tester,
       PrivateRangeView(onClose: () => closeCount++),
       providers: [
         Provider<SettingRepository>.value(value: settingRepository),
-        ChangeNotifierProvider<NearbyFriendController>.value(value: nearbyController),
+        ChangeNotifierProvider<NearbyFriendController>.value(
+          value: nearbyController,
+        ),
       ],
     );
 
@@ -89,7 +94,12 @@ void main() {
 
   testWidgets('登録済みの範囲が、ピンとして地図に表示される', (tester) async {
     settingRepository.ignoreAreas = const [
-      IgnoreArea(name: '自宅', latitude: 35.0, longitude: 139.0, radiusMeters: 500),
+      IgnoreArea(
+        name: '自宅',
+        latitude: 35.0,
+        longitude: 139.0,
+        radiusMeters: 500,
+      ),
     ];
 
     await pumpPrivateRange(tester);
@@ -179,18 +189,24 @@ void main() {
     stopMonitor();
   });
 
-  testWidgets('既存のピンをタップすると、削除の確認が出て、削除すると保存される', (tester) async {
+  testWidgets('既存のピンを選んで削除を押すと、確認が出て、削除すると保存される', (tester) async {
     settingRepository.ignoreAreas = const [
-      IgnoreArea(name: '自宅', latitude: 35.0, longitude: 139.0, radiusMeters: 500),
+      IgnoreArea(
+        name: '自宅',
+        latitude: 35.0,
+        longitude: 139.0,
+        radiusMeters: 500,
+      ),
     ];
     await pumpPrivateRange(tester);
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('pin_pin-0')));
     await tester.pumpAndSettle();
+    await tapByKey(tester, 'pin_delete_button');
     expect(find.text('ピンを削除しますか？'), findsOneWidget);
 
-    await tester.tap(find.text('削除'));
+    await tester.tap(find.widgetWithText(TextButton, '削除'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('pin_pin-0')), findsNothing);
@@ -200,18 +216,148 @@ void main() {
 
   testWidgets('削除の確認でキャンセルすると、ピンは残る', (tester) async {
     settingRepository.ignoreAreas = const [
-      IgnoreArea(name: '自宅', latitude: 35.0, longitude: 139.0, radiusMeters: 500),
+      IgnoreArea(
+        name: '自宅',
+        latitude: 35.0,
+        longitude: 139.0,
+        radiusMeters: 500,
+      ),
     ];
     await pumpPrivateRange(tester);
     await tester.pump();
 
     await tester.tap(find.byKey(const Key('pin_pin-0')));
     await tester.pumpAndSettle();
+    await tapByKey(tester, 'pin_delete_button');
     await tester.tap(find.text('キャンセル'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('pin_pin-0')), findsOneWidget);
     expect(settingRepository.savedIgnoreAreas, isEmpty);
+    stopMonitor();
+  });
+
+  /// 既存のピンが 1 つある状態にして、そのピンを選択する。
+  Future<void> pumpWithSelectedPin(WidgetTester tester) async {
+    settingRepository.ignoreAreas = const [
+      IgnoreArea(
+        name: '自宅',
+        latitude: 35.0,
+        longitude: 139.0,
+        radiusMeters: 500,
+      ),
+    ];
+    await pumpPrivateRange(tester);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('pin_pin-0')));
+    // 地図のタップ判定（ダブルタップの待ち）が終わるまで進める。ドラッグが始まらなくなるため。
+    await pumpAfterMapGesture(tester);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('ピンをタップすると選択され、移動・範囲・削除・閉じるが出る', (tester) async {
+    await pumpWithSelectedPin(tester);
+
+    expect(find.byKey(const Key('pin_move_button')), findsOneWidget);
+    expect(find.byKey(const Key('pin_radius_button')), findsOneWidget);
+    expect(find.byKey(const Key('pin_delete_button')), findsOneWidget);
+    expect(find.byKey(const Key('pin_close_button')), findsOneWidget);
+
+    await tapByKey(tester, 'pin_close_button');
+    expect(find.byKey(const Key('pin_move_button')), findsNothing);
+    expect(find.byKey(const Key('plus_button')), findsOneWidget);
+    stopMonitor();
+  });
+
+  testWidgets('選択して移動すると、地図をタップした場所へ移り、決定で保存される', (tester) async {
+    await pumpWithSelectedPin(tester);
+
+    await tapByKey(tester, 'pin_move_button');
+    expect(find.byKey(const Key('plus_button')), findsNothing);
+    // 地図の中心から右へ 100 ピクセルの場所をタップすると、ピンがそこへ移る。
+    final center = tester.getCenter(find.byType(PrivateRangeView));
+    await tester.tapAt(center + const Offset(100, -100));
+    await pumpAfterMapGesture(tester);
+    await tester.tap(find.text('決定'));
+    await tester.pumpAndSettle();
+
+    final saved = settingRepository.savedIgnoreAreas.single.single;
+    expect(saved.longitude, greaterThan(139.0 + 0.0001));
+    expect(saved.radiusMeters, 500);
+    stopMonitor();
+  });
+
+  testWidgets('移動中に戻ると、元の位置に戻り、保存されない', (tester) async {
+    await pumpWithSelectedPin(tester);
+
+    await tapByKey(tester, 'pin_move_button');
+    final center = tester.getCenter(find.byType(PrivateRangeView));
+    await tester.tapAt(center + const Offset(100, -100));
+    await pumpAfterMapGesture(tester);
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+
+    expect(settingRepository.savedIgnoreAreas, isEmpty);
+    expect(find.byKey(const Key('pin_move_button')), findsOneWidget); // 選択は続く
+    stopMonitor();
+  });
+
+  testWidgets('範囲を押して半径を選ぶと、半径が変わって保存される', (tester) async {
+    await pumpWithSelectedPin(tester);
+
+    await tapByKey(tester, 'pin_radius_button');
+    expect(find.text('範囲(半径m)を変更'), findsOneWidget);
+    await tester.tap(find.text('決定'));
+    await tester.pumpAndSettle();
+
+    final saved = settingRepository.savedIgnoreAreas.single.single;
+    expect(saved.radiusMeters, 500); // ダイアログの初期値は、現在の半径
+    expect(saved.latitude, 35.0);
+    stopMonitor();
+  });
+
+  testWidgets('ピンを長押しすると、メニューが出て、削除を選ぶと確認が出る', (tester) async {
+    settingRepository.ignoreAreas = const [
+      IgnoreArea(
+        name: '自宅',
+        latitude: 35.0,
+        longitude: 139.0,
+        radiusMeters: 500,
+      ),
+    ];
+    await pumpPrivateRange(tester);
+    await tester.pump();
+
+    await tester.longPress(find.byKey(const Key('pin_pin-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pin_menu_move')), findsOneWidget);
+    expect(find.byKey(const Key('pin_menu_radius')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('pin_menu_delete')));
+    await tester.pumpAndSettle();
+    expect(find.text('ピンを削除しますか？'), findsOneWidget);
+    stopMonitor();
+  });
+
+  testWidgets('長押しメニューで移動を選ぶと、移動モードになる', (tester) async {
+    settingRepository.ignoreAreas = const [
+      IgnoreArea(
+        name: '自宅',
+        latitude: 35.0,
+        longitude: 139.0,
+        radiusMeters: 500,
+      ),
+    ];
+    await pumpPrivateRange(tester);
+    await tester.pump();
+
+    await tester.longPress(find.byKey(const Key('pin_pin-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pin_menu_move')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('決定'), findsOneWidget);
+    expect(find.byKey(const Key('plus_button')), findsNothing);
     stopMonitor();
   });
 

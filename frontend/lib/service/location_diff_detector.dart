@@ -22,7 +22,9 @@ class LocationDiffDetector {
     if (previousUserIds == null) {
       return List.of(result.friends);
     }
-    return result.friends.where((friend) => !previousUserIds.contains(friend.userId)).toList();
+    return result.friends
+        .where((friend) => !previousUserIds.contains(friend.userId))
+        .toList();
   }
 
   /// 保持している前回の結果を捨てる（ログアウト時など）。

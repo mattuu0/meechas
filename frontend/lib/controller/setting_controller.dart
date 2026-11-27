@@ -6,10 +6,9 @@ import '../service/preference_store.dart';
 
 /// 設定画面の状態（通知する距離、通知のオン・オフ）を管理する。
 class SettingController extends ChangeNotifier {
-  SettingController({
-    required this._repository,
-    required this._preferences,
-  }) : _notificationsEnabled = _preferences.getBool(notificationsEnabledKey) ?? true;
+  SettingController({required this._repository, required this._preferences})
+    : _notificationsEnabled =
+          _preferences.getBool(notificationsEnabledKey) ?? true;
 
   /// 通知のオン・オフを端末に保存するときのキー。
   static const String notificationsEnabledKey = 'notifications_enabled';

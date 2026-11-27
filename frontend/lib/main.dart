@@ -63,8 +63,13 @@ Future<void> main() async {
   final notificationService = LocalNotificationService();
   await notificationService.initialize();
 
-  final preferences = SharedPreferenceStore(await SharedPreferences.getInstance());
-  final settingController = SettingController(repository: settingRepository, preferences: preferences);
+  final preferences = SharedPreferenceStore(
+    await SharedPreferences.getInstance(),
+  );
+  final settingController = SettingController(
+    repository: settingRepository,
+    preferences: preferences,
+  );
 
   final locationMonitor = LocationMonitor(
     provider: GeolocatorLocationProvider(),
@@ -79,23 +84,41 @@ Future<void> main() async {
     gateway: gateway,
     tokenProvider: tokenManager,
     userRepository: userRepository,
-    onSignedIn: () {
-      unawaited(notificationService.requestPermission());
-      unawaited(locationMonitor.start());
-    },
+    onSignedIn: () =>
+        unawaited(_startMonitoring(locationMonitor, notificationService)),
     onSignedOut: () => unawaited(locationMonitor.stop()),
   )..initialize();
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider<SessionController>.value(value: sessionController),
-        ChangeNotifierProvider<SettingController>.value(value: settingController),
-        ChangeNotifierProvider<FriendController>(create: (context) => FriendController(friendRepository)),
-        ChangeNotifierProvider<NearbyFriendController>(create: (context) => NearbyFriendController(locationMonitor)),
+        ChangeNotifierProvider<SessionController>.value(
+          value: sessionController,
+        ),
+        ChangeNotifierProvider<SettingController>.value(
+          value: settingController,
+        ),
+        ChangeNotifierProvider<FriendController>(
+          create: (context) => FriendController(friendRepository),
+        ),
+        ChangeNotifierProvider<NearbyFriendController>(
+          create: (context) => NearbyFriendController(locationMonitor),
+        ),
         Provider<SettingRepository>.value(value: settingRepository),
       ],
       child: const MeechaApp(),
     ),
   );
+}
+
+/// 位置情報の監視と通知を開始する。
+///
+/// Android では、許可のダイアログを同時に 2 つ出せない（片方が無視される）ので、
+/// 位置情報の許可を先に済ませてから、通知の許可を求める。
+Future<void> _startMonitoring(
+  LocationMonitor locationMonitor,
+  NotificationService notificationService,
+) async {
+  await locationMonitor.start();
+  await notificationService.requestPermission();
 }

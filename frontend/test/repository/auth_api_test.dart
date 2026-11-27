@@ -28,7 +28,10 @@ void main() {
 
     expect(received.method, 'POST');
     expect(received.url.toString(), 'http://auth.test/auth/login');
-    expect(jsonDecode(received.body), {'provider': 'firebase', 'token': 'firebase-id-token'});
+    expect(jsonDecode(received.body), {
+      'provider': 'firebase',
+      'token': 'firebase-id-token',
+    });
     expect(result.accessToken, 'jwt-token');
     expect(result.expiresIn, const Duration(hours: 1));
     expect(result.userId, 'user-1');
@@ -37,23 +40,33 @@ void main() {
   test('エラーのときは message を ApiException にする', () async {
     final authApi = AuthApi(
       baseUrl: 'http://auth.test',
-      httpClient: MockClient((request) async => jsonResponse({'message': 'Firebase のトークンを検証できませんでした'}, status: 401)),
+      httpClient: MockClient(
+        (request) async =>
+            jsonResponse({'message': 'Firebase のトークンを検証できませんでした'}, status: 401),
+      ),
     );
 
     await expectLater(
       authApi.login('firebase', 'bad'),
-      throwsA(isA<ApiException>()
-          .having((error) => error.statusCode, 'statusCode', 401)
-          .having((error) => error.message, 'message', contains('Firebase'))),
+      throwsA(
+        isA<ApiException>()
+            .having((error) => error.statusCode, 'statusCode', 401)
+            .having((error) => error.message, 'message', contains('Firebase')),
+      ),
     );
   });
 
   test('通信できないときは、接続エラーの ApiException にする', () async {
     final authApi = AuthApi(
       baseUrl: 'http://auth.test',
-      httpClient: MockClient((request) async => throw http.ClientException('offline')),
+      httpClient: MockClient(
+        (request) async => throw http.ClientException('offline'),
+      ),
     );
 
-    await expectLater(authApi.login('dev', 'alice'), throwsA(isA<ApiException>()));
+    await expectLater(
+      authApi.login('dev', 'alice'),
+      throwsA(isA<ApiException>()),
+    );
   });
 }

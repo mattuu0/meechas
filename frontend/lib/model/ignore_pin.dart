@@ -24,11 +24,11 @@ class IgnorePin {
 
   final String name;
 
-  IgnorePin copyWith({GeoPoint? point}) {
+  IgnorePin copyWith({GeoPoint? point, int? radiusMeters}) {
     return IgnorePin(
       id: id,
       point: point ?? this.point,
-      radiusMeters: radiusMeters,
+      radiusMeters: radiusMeters ?? this.radiusMeters,
       name: name,
     );
   }

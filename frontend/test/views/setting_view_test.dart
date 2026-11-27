@@ -22,7 +22,8 @@ void main() {
     session = SessionController(
       gateway: gateway,
       tokenProvider: FakeAccessTokenProvider(),
-      userRepository: FakeUserRepository()..me = const AppUser(userId: 'u1', username: 'alice'),
+      userRepository: FakeUserRepository()
+        ..me = const AppUser(userId: 'u1', username: 'alice'),
     );
   });
 
@@ -34,7 +35,10 @@ void main() {
       providers: [
         ChangeNotifierProvider<SessionController>.value(value: session),
         ChangeNotifierProvider<SettingController>(
-          create: (context) => SettingController(repository: settingRepository, preferences: preferences),
+          create: (context) => SettingController(
+            repository: settingRepository,
+            preferences: preferences,
+          ),
         ),
       ],
     );
@@ -102,7 +106,10 @@ void main() {
     await tester.tap(find.text('通知設定'));
     await tester.pumpAndSettle();
 
-    expect(preferences.values[SettingController.notificationsEnabledKey], isFalse);
+    expect(
+      preferences.values[SettingController.notificationsEnabledKey],
+      isFalse,
+    );
   });
 
   testWidgets('ログアウトを押すと、ログアウトする', (tester) async {

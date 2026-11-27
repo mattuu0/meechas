@@ -60,7 +60,10 @@ void main() {
   group('RequestButton', () {
     testWidgets('申請済みのときは、押しても反応しない', (tester) async {
       var pressCount = 0;
-      await pumpScreen(tester, RequestButton(isRequested: true, onPressed: () => pressCount++));
+      await pumpScreen(
+        tester,
+        RequestButton(isRequested: true, onPressed: () => pressCount++),
+      );
 
       await tester.tap(find.text('申請済み'));
 
@@ -82,7 +85,11 @@ void main() {
       final selected = <int>[];
       await pumpScreen(
         tester,
-        FriendTabFrame(selectedIndex: 0, onSelected: selected.add, child: const Text('中身')),
+        FriendTabFrame(
+          selectedIndex: 0,
+          onSelected: selected.add,
+          child: const Text('中身'),
+        ),
       );
 
       for (final label in FriendTabFrame.tabLabels) {
@@ -100,7 +107,14 @@ void main() {
   group('AppToggle', () {
     testWidgets('タップすると、反転した値を通知する', (tester) async {
       bool? changedTo;
-      await pumpScreen(tester, AppToggle(label: '通知設定', value: true, onChanged: (value) => changedTo = value));
+      await pumpScreen(
+        tester,
+        AppToggle(
+          label: '通知設定',
+          value: true,
+          onChanged: (value) => changedTo = value,
+        ),
+      );
 
       await tester.tap(find.text('通知設定'));
 
@@ -129,7 +143,12 @@ void main() {
 
     testWidgets('最初は、指定した値が選ばれていて、決定でその値を返す', (tester) async {
       int? confirmed;
-      await pumpDialog(tester, initialValue: 200, onCancel: () {}, onConfirm: (value) => confirmed = value);
+      await pumpDialog(
+        tester,
+        initialValue: 200,
+        onCancel: () {},
+        onConfirm: (value) => confirmed = value,
+      );
 
       await tester.tap(find.text('決定'));
 
@@ -138,7 +157,12 @@ void main() {
 
     testWidgets('選択肢にない値を指定したら、先頭を選ぶ', (tester) async {
       int? confirmed;
-      await pumpDialog(tester, initialValue: 999, onCancel: () {}, onConfirm: (value) => confirmed = value);
+      await pumpDialog(
+        tester,
+        initialValue: 999,
+        onCancel: () {},
+        onConfirm: (value) => confirmed = value,
+      );
 
       await tester.tap(find.text('決定'));
 
@@ -147,9 +171,17 @@ void main() {
 
     testWidgets('ホイールを動かすと、選んだ値を返す', (tester) async {
       int? confirmed;
-      await pumpDialog(tester, initialValue: 50, onCancel: () {}, onConfirm: (value) => confirmed = value);
+      await pumpDialog(
+        tester,
+        initialValue: 50,
+        onCancel: () {},
+        onConfirm: (value) => confirmed = value,
+      );
 
-      await tester.drag(find.byType(ListWheelScrollView), const Offset(0, -72)); // 2 つ進める
+      await tester.drag(
+        find.byType(ListWheelScrollView),
+        const Offset(0, -72),
+      ); // 2 つ進める
       await tester.pumpAndSettle();
       await tester.tap(find.text('決定'));
 
@@ -158,7 +190,12 @@ void main() {
 
     testWidgets('戻るか、背景をタップすると、キャンセルになる', (tester) async {
       var cancelCount = 0;
-      await pumpDialog(tester, initialValue: 50, onCancel: () => cancelCount++, onConfirm: (value) {});
+      await pumpDialog(
+        tester,
+        initialValue: 50,
+        onCancel: () => cancelCount++,
+        onConfirm: (value) {},
+      );
 
       await tester.tap(find.text('戻る'));
       await tester.tapAt(const Offset(10, 10)); // ダイアログの外側

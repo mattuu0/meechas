@@ -23,7 +23,10 @@ class MeechaApp extends StatelessWidget {
       theme: ThemeData(
         fontFamily: 'ZenMaruGothic',
         scaffoldBackgroundColor: AppColors.bg,
-        colorScheme: ColorScheme.fromSeed(seedColor: AppColors.main, surface: AppColors.bg),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.main,
+          surface: AppColors.bg,
+        ),
       ),
       home: const AppRoot(),
     );
@@ -43,7 +46,10 @@ class AppRoot extends StatelessWidget {
       case SessionStatus.loading:
         return const LoadingView();
       case SessionStatus.error:
-        return ErrorView(message: session.errorMessage, onRetry: session.initialize);
+        return ErrorView(
+          message: session.errorMessage,
+          onRetry: session.initialize,
+        );
       case SessionStatus.loggedOut:
         return const LoginView();
       case SessionStatus.needsProfile:

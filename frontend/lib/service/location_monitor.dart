@@ -20,8 +20,8 @@ class LocationMonitor {
     required this._interval,
     LocationDiffDetector? detector,
     bool Function()? isNotificationEnabled,
-  })  : _detector = detector ?? LocationDiffDetector(),
-        _isNotificationEnabled = isNotificationEnabled ?? (() => true);
+  }) : _detector = detector ?? LocationDiffDetector(),
+       _isNotificationEnabled = isNotificationEnabled ?? (() => true);
 
   final LocationProvider _provider;
   final LocationRepository _repository;
@@ -64,6 +64,17 @@ class LocationMonitor {
       onError: (Object error) => debugPrint('位置情報の取得に失敗しました: $error'),
     );
     _timer = Timer.periodic(_interval, (_) => _postCurrentLocation());
+    unawaited(_seedLocation());
+  }
+
+  /// 最初の現在地を取得して、すぐ地図に出せるようにする。
+  /// 位置の更新（positionStream）は、一定距離動くまで流れないことがあるため。
+  Future<void> _seedLocation() async {
+    final point = await _provider.currentPosition();
+    // 取得している間に、停止されたり、更新が先に届いたりしていたら、何もしない。
+    if (point != null && isMonitoring && location.value == null) {
+      location.value = point;
+    }
   }
 
   /// 監視を停止する。
@@ -96,7 +107,10 @@ class LocationMonitor {
 
     _isPosting = true;
     try {
-      final result = await _repository.post(current.latitude, current.longitude);
+      final result = await _repository.post(
+        current.latitude,
+        current.longitude,
+      );
 
       final addedFriends = _detector.detectAdded(result);
       if (_isNotificationEnabled()) {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../components/app_toggle.dart';
+import '../components/form_dialog.dart';
 import '../components/message_text.dart';
 import '../components/user_avatar.dart';
 import '../components/wheel_dialog.dart';
@@ -30,13 +31,17 @@ class _SettingViewState extends State<SettingView> {
   void initState() {
     super.initState();
     // 画面を開いたときに、通知距離を読み込む。
-    WidgetsBinding.instance.addPostFrameCallback((_) => context.read<SettingController>().load());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => context.read<SettingController>().load(),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isPrivateRangeOpen) {
-      return PrivateRangeView(onClose: () => setState(() => _isPrivateRangeOpen = false));
+      return PrivateRangeView(
+        onClose: () => setState(() => _isPrivateRangeOpen = false),
+      );
     }
 
     final settings = context.watch<SettingController>();
@@ -75,7 +80,9 @@ class _SettingViewState extends State<SettingView> {
 
   /// 通知距離を更新する。成功したらダイアログを閉じ、失敗したらメッセージを出す。
   Future<void> _updateRadius(int radiusMeters) async {
-    final error = await context.read<SettingController>().updateRadius(radiusMeters);
+    final error = await context.read<SettingController>().updateRadius(
+      radiusMeters,
+    );
     if (!mounted) {
       return;
     }
@@ -86,13 +93,115 @@ class _SettingViewState extends State<SettingView> {
     }
   }
 
+  /// ユーザー名を変更する。
+  Future<void> _editProfile() async {
+    final session = context.read<SessionController>();
+    final saved = await showFormDialog(
+      context,
+      title: 'プロフィール設定',
+      description: '英数字とアンダースコアの 3〜20 文字',
+      fields: [
+        FormDialogField(
+          label: 'ユーザー名',
+          initialValue: session.user?.username ?? '',
+        ),
+      ],
+      onSubmit: (values) => session.updateUsername(values[0]),
+    );
+    if (saved && mounted) {
+      showMessage(context, 'ユーザー名を変更しました');
+    }
+  }
+
+  /// メールアドレスを変更する。確認メールのリンクを開くと確定する。
+  Future<void> _changeEmail() async {
+    final session = context.read<SessionController>();
+    if (!await _ensurePasswordAccount(session)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final saved = await showFormDialog(
+      context,
+      title: 'メールアドレス変更',
+      description: '新しいアドレスに確認メールを送ります',
+      fields: const [
+        FormDialogField(
+          label: '新しいメールアドレス',
+          keyboardType: TextInputType.emailAddress,
+        ),
+        FormDialogField(label: '現在のパスワード', obscure: true),
+      ],
+      submitLabel: '送信',
+      onSubmit: (values) {
+        if (values[0].trim().isEmpty || values[1].isEmpty) {
+          return Future.value('すべて入力してください');
+        }
+        return session.changeEmail(values[0], values[1]);
+      },
+    );
+    if (saved && mounted) {
+      showMessage(context, '確認メールを送りました。メール内のリンクを開くと変更が完了します');
+    }
+  }
+
+  /// パスワードを変更する。
+  Future<void> _changePassword() async {
+    final session = context.read<SessionController>();
+    if (!await _ensurePasswordAccount(session)) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    final saved = await showFormDialog(
+      context,
+      title: 'パスワード変更',
+      description: '新しいパスワードは 6 文字以上',
+      fields: const [
+        FormDialogField(label: '現在のパスワード', obscure: true),
+        FormDialogField(label: '新しいパスワード', obscure: true),
+        FormDialogField(label: '新しいパスワード（確認）', obscure: true),
+      ],
+      onSubmit: (values) {
+        if (values[0].isEmpty || values[1].isEmpty) {
+          return Future.value('すべて入力してください');
+        }
+        if (values[1] != values[2]) {
+          return Future.value('新しいパスワードが一致しません');
+        }
+        return session.changePassword(values[0], values[1]);
+      },
+    );
+    if (saved && mounted) {
+      showMessage(context, 'パスワードを変更しました');
+    }
+  }
+
+  /// パスワードを持たないアカウント（Google ログインのみ）では、メール・パスワードは変更できない。
+  Future<bool> _ensurePasswordAccount(SessionController session) async {
+    if (await session.hasPassword()) {
+      return true;
+    }
+    if (mounted) {
+      showMessage(context, 'Google でログインしているため、この操作はできません');
+    }
+    return false;
+  }
+
   /// アイコンとユーザー名。
   Widget _buildAccountInfo(SessionController session) {
     final username = session.user?.username ?? '';
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        UserAvatar(name: username, size: 120, borderColor: AppColors.main, borderWidth: 1),
+        UserAvatar(
+          name: username,
+          size: 120,
+          borderColor: AppColors.main,
+          borderWidth: 1,
+        ),
         const SizedBox(width: 16),
         Container(
           width: 150,
@@ -115,7 +224,10 @@ class _SettingViewState extends State<SettingView> {
   }
 
   /// 設定項目の一覧。
-  Widget _buildSettingList(SettingController settings, SessionController session) {
+  Widget _buildSettingList(
+    SettingController settings,
+    SessionController session,
+  ) {
     return Container(
       width: 300,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 20),
@@ -139,12 +251,11 @@ class _SettingViewState extends State<SettingView> {
           const SizedBox(height: 20),
           Container(height: 1, color: AppColors.formBorder),
           const SizedBox(height: 20),
-          // 以下の 3 項目は、旧アプリでもまだ機能がなかった（タップしても何も起きない）。
-          const _SettingRow(label: 'プロフィール設定'),
+          _SettingRow(label: 'プロフィール設定', onTap: _editProfile),
           const SizedBox(height: 20),
-          const _SettingRow(label: 'メールアドレス変更'),
+          _SettingRow(label: 'メールアドレス変更', onTap: _changeEmail),
           const SizedBox(height: 20),
-          const _SettingRow(label: 'パスワード変更'),
+          _SettingRow(label: 'パスワード変更', onTap: _changePassword),
           const SizedBox(height: 20),
           AppToggle(
             label: '通知設定',
@@ -157,7 +268,14 @@ class _SettingViewState extends State<SettingView> {
             child: GestureDetector(
               key: const Key('logout_button'),
               onTap: session.signOut,
-              child: Text('ログアウト', style: zenFont(ZenFontWeight.medium, size: 14, color: AppColors.meechaRed)),
+              child: Text(
+                'ログアウト',
+                style: zenFont(
+                  ZenFontWeight.medium,
+                  size: 14,
+                  color: AppColors.meechaRed,
+                ),
+              ),
             ),
           ),
         ],
@@ -187,7 +305,14 @@ class _SettingRow extends StatelessWidget {
           Text(label, style: zenFont(ZenFontWeight.medium, size: 14)),
           const Spacer(),
           if (trailingText != null) ...[
-            Text(trailingText!, style: zenFont(ZenFontWeight.regular, size: 12, color: AppColors.formIcon)),
+            Text(
+              trailingText!,
+              style: zenFont(
+                ZenFontWeight.regular,
+                size: 12,
+                color: AppColors.formIcon,
+              ),
+            ),
             const SizedBox(width: 8),
           ],
           const Icon(Icons.chevron_right, size: 16, color: AppColors.formIcon),

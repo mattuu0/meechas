@@ -30,7 +30,9 @@ void main() {
     return pumpScreen(
       tester,
       const AppRoot(),
-      providers: [ChangeNotifierProvider<SessionController>.value(value: session)],
+      providers: [
+        ChangeNotifierProvider<SessionController>.value(value: session),
+      ],
     );
   }
 

@@ -10,7 +10,9 @@ class GeoPoint {
 
   @override
   bool operator ==(Object other) =>
-      other is GeoPoint && other.latitude == latitude && other.longitude == longitude;
+      other is GeoPoint &&
+      other.latitude == latitude &&
+      other.longitude == longitude;
 
   @override
   int get hashCode => Object.hash(latitude, longitude);
@@ -23,6 +25,12 @@ class GeoPoint {
 abstract class LocationProvider {
   /// 位置情報の利用許可を求める。使える状態なら true。
   Future<bool> requestPermission();
+
+  /// 今の現在地を 1 回だけ取得する。取れなければ null。
+  ///
+  /// positionStream は「一定距離動いたとき」に流れるので、最初の 1 回を待たずに
+  /// 地図に自分のピンを出すために使う。
+  Future<GeoPoint?> currentPosition();
 
   /// 現在地の更新を流す。
   Stream<GeoPoint> positionStream();
@@ -49,7 +57,26 @@ class GeolocatorLocationProvider implements LocationProvider {
       permission = await Geolocator.requestPermission();
     }
 
-    return permission == LocationPermission.always || permission == LocationPermission.whileInUse;
+    return permission == LocationPermission.always ||
+        permission == LocationPermission.whileInUse;
+  }
+
+  @override
+  Future<GeoPoint?> currentPosition() async {
+    try {
+      // まず端末が覚えている最後の位置（すぐ取れる）を使い、無ければ現在地を測る。
+      final position =
+          await Geolocator.getLastKnownPosition() ??
+          await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+            ),
+          ).timeout(const Duration(seconds: 20));
+      return GeoPoint(position.latitude, position.longitude);
+    } on Exception catch (error) {
+      debugPrint('現在地の取得に失敗しました: $error');
+      return null;
+    }
   }
 
   @override
@@ -63,7 +90,7 @@ class GeolocatorLocationProvider implements LocationProvider {
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return AndroidSettings(
-          accuracy: LocationAccuracy.best,
+          accuracy: LocationAccuracy.high,
           distanceFilter: distanceFilterMeters,
           // バックグラウンドでも位置を取り続けるには、通知付きのフォアグラウンドサービスが必要。
           foregroundNotificationConfig: const ForegroundNotificationConfig(

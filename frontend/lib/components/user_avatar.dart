@@ -24,7 +24,9 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 名前の最初の 1 文字（絵文字などの複数コード単位の文字も壊さない）。
-    final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first).toUpperCase();
+    final initial = name.isEmpty
+        ? '?'
+        : String.fromCharCode(name.runes.first).toUpperCase();
 
     return Container(
       width: size,
@@ -37,7 +39,11 @@ class UserAvatar extends StatelessWidget {
       ),
       child: Text(
         initial,
-        style: zenFont(ZenFontWeight.bold, size: size * 0.4, color: AppColors.main),
+        style: zenFont(
+          ZenFontWeight.bold,
+          size: size * 0.4,
+          color: AppColors.main,
+        ),
       ),
     );
   }

@@ -81,10 +81,12 @@ class FakeAuthGateway implements AuthGateway {
   Future<String?> loadCredential() async => signedIn ? 'credential' : null;
 
   @override
-  Future<void> signInWithEmail(String email, String password) => _login('signInWithEmail:$email');
+  Future<void> signInWithEmail(String email, String password) =>
+      _login('signInWithEmail:$email');
 
   @override
-  Future<void> signUpWithEmail(String email, String password) => _login('signUpWithEmail:$email');
+  Future<void> signUpWithEmail(String email, String password) =>
+      _login('signUpWithEmail:$email');
 
   @override
   Future<void> signInWithGoogle() => _login('signInWithGoogle');
@@ -92,6 +94,33 @@ class FakeAuthGateway implements AuthGateway {
   @override
   Future<void> sendPasswordReset(String email) async {
     calls.add('sendPasswordReset:$email');
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+  }
+
+  bool passwordAccount = true;
+
+  @override
+  Future<bool> hasPassword() async => passwordAccount;
+
+  @override
+  Future<void> changeEmail({
+    required String newEmail,
+    required String currentPassword,
+  }) async {
+    calls.add('changeEmail:$newEmail');
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    calls.add('changePassword');
     if (errorToThrow != null) {
       throw errorToThrow!;
     }
@@ -128,6 +157,15 @@ class FakeUserRepository implements UserRepository {
       throw errorToThrow!;
     }
     return me;
+  }
+
+  @override
+  Future<AppUser> updateUsername(String username) async {
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    me = AppUser(userId: me?.userId ?? 'user-me', username: username);
+    return me!;
   }
 
   @override
@@ -274,17 +312,30 @@ class FakeLocationRepository implements LocationRepository {
     if (results.length > 1) {
       return results.removeAt(0);
     }
-    return results.isEmpty ? const LocationResult(shared: true, friends: []) : results.first;
+    return results.isEmpty
+        ? const LocationResult(shared: true, friends: [])
+        : results.first;
   }
 }
 
 /// 位置情報の提供元の偽物。テストから位置を流せる。
 class FakeLocationProvider implements LocationProvider {
   bool permissionGranted = true;
-  final StreamController<GeoPoint> controller = StreamController<GeoPoint>.broadcast();
+
+  /// currentPosition が返す位置。null なら取得できなかった扱い。
+  GeoPoint? initialPosition;
+
+  /// 設定すると、currentPosition はこれが完了するまで返らない（取得に時間がかかる場面の再現用）。
+  Completer<GeoPoint?>? pendingPosition;
+  final StreamController<GeoPoint> controller =
+      StreamController<GeoPoint>.broadcast();
 
   @override
   Future<bool> requestPermission() async => permissionGranted;
+
+  @override
+  Future<GeoPoint?> currentPosition() async =>
+      pendingPosition?.future ?? initialPosition;
 
   @override
   Stream<GeoPoint> positionStream() => controller.stream;
@@ -302,11 +353,16 @@ class FakeNotificationService implements NotificationService {
   Future<void> requestPermission() async => permissionRequestCount++;
 
   @override
-  Future<void> notifyNearbyFriend(NearbyFriend friend) async => notified.add(friend);
+  Future<void> notifyNearbyFriend(NearbyFriend friend) async =>
+      notified.add(friend);
 }
 
 /// テストで使う、近くのフレンドを手早く作る関数。
-NearbyFriend nearbyFriend(String userId, {String? username, int distanceMeters = 100}) {
+NearbyFriend nearbyFriend(
+  String userId, {
+  String? username,
+  int distanceMeters = 100,
+}) {
   return NearbyFriend(
     userId: userId,
     username: username ?? userId,

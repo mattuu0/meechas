@@ -79,7 +79,10 @@ void main() {
 
     test('認証が無効（401）なら、ログアウトしてログイン画面の状態になる', () async {
       gateway.signedIn = true;
-      userRepository.errorToThrow = const ApiException('トークンが無効です', statusCode: 401);
+      userRepository.errorToThrow = const ApiException(
+        'トークンが無効です',
+        statusCode: 401,
+      );
       final controller = createController();
 
       await controller.initialize();
@@ -125,7 +128,10 @@ void main() {
       await controller.signUpWithEmail('new@example.com', 'secret');
       await controller.signInWithGoogle();
 
-      expect(gateway.calls, ['signUpWithEmail:new@example.com', 'signInWithGoogle']);
+      expect(gateway.calls, [
+        'signUpWithEmail:new@example.com',
+        'signInWithGoogle',
+      ]);
     });
 
     test('初めてのログインなら、ユーザー名の登録が必要な状態になる', () async {
@@ -149,7 +155,10 @@ void main() {
     });
 
     test('利用者がキャンセルしたときは、エラーを表示しない', () async {
-      gateway.errorToThrow = const AuthException('キャンセルしました', isCancelled: true);
+      gateway.errorToThrow = const AuthException(
+        'キャンセルしました',
+        isCancelled: true,
+      );
       final controller = createController();
       await controller.initialize();
 
@@ -219,7 +228,10 @@ void main() {
       gateway.signedIn = true;
       final controller = createController();
       await controller.initialize();
-      userRepository.errorToThrow = const ApiException('そのユーザー名は使われています', statusCode: 409);
+      userRepository.errorToThrow = const ApiException(
+        'そのユーザー名は使われています',
+        statusCode: 409,
+      );
 
       await controller.registerProfile('alice');
 
