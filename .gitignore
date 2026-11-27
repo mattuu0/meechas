@@ -11,3 +11,5 @@ xcuserdata/
 loadtest-results/
 tools/loadtest/loadtest-results/
 .bin/
+.env.staging
+keys-staging/

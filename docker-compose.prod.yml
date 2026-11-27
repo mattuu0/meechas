@@ -11,6 +11,10 @@
 #   meecha.mattuu.com → サービス http://gateway:80
 # に設定する。
 
+# プロジェクト名。すでに動いている本番のコンテナの名前 (meechas-*) と同じ。
+# 開発用 (docker-compose.yml) は meecha-dev で、分けてある。
+name: meechas
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -89,6 +93,8 @@ services:
   gateway:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    ports:
+      - "11188:80"
     volumes:
       - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./infra/nginx/proxy_params:/etc/nginx/proxy_params:ro

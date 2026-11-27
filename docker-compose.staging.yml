@@ -1,0 +1,31 @@
+# ステージング（本番と同じ構成の、負荷テスト用の環境）。
+#
+# docker-compose.prod.yml をそのまま使い、本番との違いを、この上書きだけにしている。
+#   docker compose -p meecha-staging --env-file .env.staging \
+#     -f docker-compose.prod.yml -f docker-compose.staging.yml up -d --build
+# （task staging:* が、この形で実行する。手順は test.md を参照）
+#
+# 本番との違い:
+#   - プロジェクト名が meecha-staging（本番は meechas）。コンテナ・ネットワーク・DB のボリュームが、本番と完全に別
+#   - cloudflared を起動しない（外部に公開しない）。gateway は、この PC の中だけ（127.0.0.1）で受け付ける
+#   - JWT の鍵が別 (keys-staging/)。本番の鍵を使わないので、間違えて本番に向けても、認証で必ず失敗する
+#   - パスワードやトークンなどの値は、.env.staging の、ステージング用のもの
+
+services:
+  cloudflared:
+    # profile を指定しない限り、起動しない。
+    profiles: ["tunnel"]
+
+  gateway:
+    # !override: 本番の ports (ホストに公開しているポート) に足すのではなく、置き換える。
+    # 足してしまうと、本番と同じポートを取りに行って、競合する。
+    ports: !override
+      - "127.0.0.1:${STAGING_PORT:-18090}:80"
+
+  api:
+    volumes:
+      - ./keys-staging/public.pem:/keys/public.pem:ro
+
+  auth:
+    volumes:
+      - ./keys-staging/private.pem:/keys/private.pem:ro

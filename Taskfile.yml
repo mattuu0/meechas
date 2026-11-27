@@ -2,6 +2,16 @@ version: "3"
 
 dotenv: [".env"]
 
+vars:
+  # ステージング (本番と同じ構成の、負荷テスト用の環境) の docker compose コマンド。
+  # task は .env の値を環境変数にするので、同じ名前の変数を、いったん消してから実行する
+  # （環境変数は --env-file より優先されるため、消さないと、本番用の値が、ステージングに入ってしまう）。
+  STAGING: >-
+    env -u POSTGRES_USER -u POSTGRES_PASSWORD -u POSTGRES_DB -u REDIS_PASSWORD
+    -u FIREBASE_PROJECT_ID -u CLOUDFLARE_TUNNEL_TOKEN -u APP_UID -u APP_GID -u STAGING_PORT
+    docker compose -p meecha-staging --env-file .env.staging
+    -f docker-compose.prod.yml -f docker-compose.staging.yml
+
 tasks:
   default:
     cmds:
@@ -38,6 +48,12 @@ tasks:
       - openssl genrsa -out keys/private.pem 2048
       - openssl rsa -in keys/private.pem -pubout -out keys/public.pem
 
+  up:
+    desc: 開発用の全コンテナをビルドして起動 (バックグラウンド)
+    deps: [env, keys]
+    cmds:
+      - docker compose up -d --build
+
   build:
     desc: 本番用 (distroless) イメージをビルド
     cmds:
@@ -45,12 +61,12 @@ tasks:
       - docker build -t meecha-auth ./auth
 
   down:
-    desc: 停止
+    desc: 開発用を停止
     cmds:
       - docker compose down
 
   reset:
-    desc: 停止してデータ (DB) も削除
+    desc: 開発用を停止して、データ (DB) も削除
     cmds:
       - docker compose down -v
 
@@ -84,6 +100,104 @@ tasks:
     cmds:
       - curl -fsS localhost:$API_PORT/health && echo
       - curl -fsS localhost:$AUTH_PORT/health && echo
+
+  # ---------------------------------------------------------------------------
+  # 本番 (公開用)。docker-compose.prod.yml を使う。Cloudflare Tunnel 経由で公開する。
+  # 開発用の up / down / reset とは、別のプロジェクト (meechas と meecha-dev) なので、互いに影響しない。
+  # ---------------------------------------------------------------------------
+  prod:up:
+    desc: "本番: ビルドして起動 (すでに動いていれば、変更があるものだけ作り直す)"
+    preconditions:
+      - sh: test -f .env
+        msg: ".env がありません。.env.example をコピーして、本番用の値を設定してください (README の「公開」を参照)"
+      - sh: test -f keys/private.pem && test -f keys/public.pem
+        msg: "keys/ がありません。task keys で作ってください (すでに本番で使っている鍵があれば、それを置く)"
+    cmds:
+      - docker compose -f docker-compose.prod.yml up -d --build
+
+  prod:down:
+    desc: "本番: 停止 (DB のデータは残る)"
+    cmds:
+      - docker compose -f docker-compose.prod.yml down
+
+  prod:restart:
+    desc: "本番: 再起動 (例: task prod:restart -- api)"
+    cmds:
+      - docker compose -f docker-compose.prod.yml restart {{.CLI_ARGS}}
+
+  prod:ps:
+    desc: "本番: コンテナの状態"
+    cmds:
+      - docker compose -f docker-compose.prod.yml ps
+
+  prod:logs:
+    desc: "本番: ログ表示 (例: task prod:logs -- api)。api / auth / gateway / cloudflared / postgres / redis"
+    cmds:
+      - docker compose -f docker-compose.prod.yml logs -f --tail=100 {{.CLI_ARGS}}
+
+  prod:health:
+    desc: "本番: api / auth のヘルスチェック (ポートは公開していないので、gateway のコンテナの中から確認する)"
+    cmds:
+      - docker compose -f docker-compose.prod.yml exec gateway wget -qO- http://api:8080/health
+      - docker compose -f docker-compose.prod.yml exec gateway wget -qO- http://auth:8081/health
+
+  # ---------------------------------------------------------------------------
+  # ステージング。本番と同じ構成を、本番とは別のプロジェクト (meecha-staging) で動かして、負荷テストをする。
+  # 手順は test.md を参照。
+  # ---------------------------------------------------------------------------
+  staging:init:
+    desc: "ステージング: 初回の準備 (.env.staging と、専用の JWT 鍵 keys-staging/ を作る)"
+    status:
+      - test -f .env.staging
+      - test -f keys-staging/private.pem
+    cmds:
+      - test -f .env.staging || cp .env.staging.example .env.staging
+      - mkdir -p keys-staging
+      - test -f keys-staging/private.pem || openssl genrsa -out keys-staging/private.pem 2048
+      - test -f keys-staging/public.pem || openssl rsa -in keys-staging/private.pem -pubout -out keys-staging/public.pem
+
+  staging:up:
+    desc: "ステージング: ビルドして起動 (本番と同じ distroless イメージ)"
+    deps: [staging:init]
+    cmds:
+      - "{{.STAGING}} up -d --build"
+
+  staging:down:
+    desc: "ステージング: 停止 (DB のデータは残る)"
+    cmds:
+      - "{{.STAGING}} down"
+
+  staging:reset:
+    desc: "ステージング: 停止して、DB のデータも削除 (負荷テストで作ったデータを消して、やり直す)"
+    cmds:
+      - "{{.STAGING}} down -v"
+
+  staging:ps:
+    desc: "ステージング: コンテナの状態"
+    cmds:
+      - "{{.STAGING}} ps"
+
+  staging:logs:
+    desc: "ステージング: ログ表示 (例: task staging:logs -- api)"
+    cmds:
+      - "{{.STAGING}} logs -f --tail=100 {{.CLI_ARGS}}"
+
+  staging:health:
+    desc: "ステージング: gateway 経由で api のヘルスチェック"
+    cmds:
+      - curl -fsS http://localhost:${STAGING_PORT:-18090}/health && echo
+
+  staging:loadtest:
+    desc: "ステージング: 負荷テスト (TUI)。例: task staging:loadtest -- -users 200"
+    cmds:
+      - go -C tools/loadtest build -o ../../.bin/loadtest .
+      - ./.bin/loadtest tui -config tools/loadtest/staging.json {{.CLI_ARGS}}
+
+  staging:run:
+    desc: "ステージング: 負荷テスト (画面なし)。例: task staging:run -- -users 200 -duration 5m"
+    cmds:
+      - go -C tools/loadtest build -o ../../.bin/loadtest .
+      - ./.bin/loadtest run -config tools/loadtest/staging.json {{.CLI_ARGS}}
 
   test:
     desc: テスト実行 (backend + auth)

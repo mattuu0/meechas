@@ -1,3 +1,8 @@
+# 開発用。プロジェクト名を本番 (docker-compose.prod.yml の meechas) と分けている。
+# 同じ名前だと、同じマシンで task down / task reset (down -v) を実行したときに、
+# 本番のコンテナや、DB のボリュームまで消してしまう。
+name: meecha-dev
+
 services:
   postgres:
     image: postgres:17-alpine
