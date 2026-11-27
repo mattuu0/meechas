@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>meecha デバッグ画面</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --main: #00b292; --red: #dd5e60; --font: #384258; --bg: #f6fffc; --border: #e2e1e5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.5 system-ui, sans-serif; color: var(--font); background: var(--bg); height: 100vh; display: flex; }
+  #side { width: 430px; max-width: 48vw; overflow-y: auto; padding: 12px; border-right: 1px solid var(--border); background: #fff; }
+  #map { flex: 1; min-width: 0; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  h2 { font-size: 13px; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 2px solid var(--main); }
+  label { display: block; margin: 4px 0 2px; font-size: 11px; color: #777; }
+  input, select { width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 4px; font: inherit; background: #fff; }
+  button { padding: 5px 10px; border: 0; border-radius: 4px; background: var(--main); color: #fff; font: inherit; cursor: pointer; }
+  button.sub { background: #888; } button.danger { background: var(--red); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 6px; align-items: end; } .row > * { flex: 1; } .row > button { flex: none; }
+  .card { border: 1px solid var(--border); border-left: 6px solid var(--c, var(--main)); border-radius: 6px; padding: 8px; margin: 8px 0; background: #fff; }
+  .card.sel { box-shadow: 0 0 0 2px var(--c, var(--main)); }
+  .card .head { display: flex; justify-content: space-between; align-items: center; gap: 6px; cursor: pointer; }
+  .card .name { font-weight: 700; font-size: 14px; }
+  .muted { color: #888; font-size: 11px; word-break: break-all; }
+  .chip { display: inline-block; padding: 1px 7px; margin: 2px 3px 0 0; border-radius: 10px; background: #eef7f4; font-size: 11px; }
+  .chip.pend { background: #fff3e0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; align-items: center; }
+  .coords { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #log { font: 11px/1.4 ui-monospace, monospace; background: #1e2430; color: #d6deeb; padding: 8px; border-radius: 6px; height: 170px; overflow-y: auto; white-space: pre-wrap; word-break: break-all; }
+  #log .err { color: #ff8b8b; } #log .ok { color: #8bffb0; }
+  .hint { font-size: 11px; color: #888; margin: 4px 0; }
+  .pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .pin span { display: block; transform: rotate(45deg); color: #fff; font-weight: 700; text-align: center; line-height: 22px; font-size: 12px; }
+</style>
+</head>
+<body>
+<datalist id="radiusOptions"><option value="50"><option value="200"><option value="500"><option value="1000"><option value="3000"><option value="5000"><option value="10000"></datalist>
+<div id="side">
+  <h1>meecha デバッグ画面</h1>
+  <div class="hint">開発用ログイン(dev プロバイダー)で、任意のユーザーになってフレンド操作・位置の偽装ができます。auth が <b>AUTH_DEV_MODE=true</b>、両サービスが <b>CORS_ALLOW_ORIGINS</b> 設定済みである必要があります。</div>
+
+  <h2>接続先</h2>
+  <label>api</label><input id="apiUrl">
+  <label>auth</label><input id="authUrl">
+
+  <h2>ユーザーを追加</h2>
+  <div class="row">
+    <div><label>識別子 (dev ログインの ID。同じ値なら同じユーザー)</label><input id="newIdentity" placeholder="alice-test"></div>
+    <div><label>ユーザー名 (英数字と _ の 3〜20 文字)</label><input id="newUsername" placeholder="alice"></div>
+    <button id="addUser">追加</button>
+  </div>
+  <div class="hint">未登録なら、ユーザー名でプロフィールを自動登録します。</div>
+
+  <h2>ユーザー <span class="muted">(クリックで選択 → 地図をクリックで、その位置に移動)</span></h2>
+  <div id="users"></div>
+
+  <h2>フレンド操作</h2>
+  <div class="row">
+    <div><label>A</label><select id="fa"></select></div>
+    <div><label>B</label><select id="fb"></select></div>
+  </div>
+  <div class="actions">
+    <button id="befriend">A と B をフレンドにする</button>
+    <button id="sendOnly" class="sub">A→B 申請のみ</button>
+    <button id="acceptOnly" class="sub">B が承認</button>
+    <button id="unfriend" class="danger">フレンド解除</button>
+  </div>
+
+  <h2>既存のユーザーに申請を送る</h2>
+  <div class="hint">この画面で追加していない（アプリの実ユーザーなど）相手を、ユーザー名の前方一致で検索して申請します。</div>
+  <div class="row">
+    <div><label>送る側</label><select id="sf"></select></div>
+    <div><label>検索するユーザー名</label><input id="sq" placeholder="alice"></div>
+    <button id="search">検索</button>
+  </div>
+  <div id="results" style="margin-top:6px"></div>
+
+  <h2>ログ</h2>
+  <div id="log"></div>
+</div>
+<div id="map"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+const COLORS = ['#00b292', '#e8710a', '#4285f4', '#a142f4', '#dd5e60', '#12b5cb', '#c0ca33', '#795548'];
+const DEFAULT_POS = { lat: 34.70262, lng: 135.49598 }; // 大阪駅
+const POST_INTERVAL_MS = 3000;
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---- 保存 ----
+const store = {
+  get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* 保存できなくても動く */ } },
+};
+const host = location.hostname && location.protocol.startsWith('http') ? location.hostname : 'localhost';
+$('apiUrl').value = store.get('apiUrl', `http://${host}:28080`);
+$('authUrl').value = store.get('authUrl', `http://${host}:28081`);
+$('apiUrl').onchange = () => store.set('apiUrl', $('apiUrl').value.trim());
+$('authUrl').onchange = () => store.set('authUrl', $('authUrl').value.trim());
+
+// ---- ログ ----
+function log(message, kind = '') {
+  const line = document.createElement('div');
+  if (kind) line.className = kind;
+  line.textContent = `${new Date().toLocaleTimeString()} ${message}`;
+  $('log').appendChild(line);
+  $('log').scrollTop = $('log').scrollHeight;
+}
+
+// ---- 通信 ----
+const base = (id) => $(id).value.trim().replace(/\/+$/, '');
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  const text = await response.text();
+  let body = null;
+  try { body = text ? JSON.parse(text) : null; } catch { body = text; }
+  if (!response.ok) {
+    const error = new Error((body && body.message) || `HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
+  return body;
+}
+
+async function login(user) {
+  const result = await request(`${base('authUrl')}/auth/login`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ provider: 'dev', token: user.identity }),
+  });
+  user.token = result.access_token;
+  user.id = result.user_id;
+}
+
+/** ユーザーとして api を呼ぶ。401 なら、ログインし直して 1 回だけやり直す。 */
+async function api(user, method, path, body) {
+  const send = () => request(`${base('apiUrl')}${path}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user.token}` },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  try {
+    return await send();
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    await login(user);
+    return send();
+  }
+}
+
+// ---- ユーザー ----
+const users = [];   // { identity, username, id, token, lat, lng, auto, timer, friends, received, sent, nearby, marker, circle, color }
+let selected = null;
+
+const byId = (id) => users.find((u) => u.id === id);
+const userName = (id) => (byId(id) ? byId(id).username : id.slice(0, 8));
+
+function savedUsers() {
+  store.set('users', users.map((u) => ({ identity: u.identity, username: u.username, lat: u.lat, lng: u.lng })));
+}
+
+async function addUser(identity, username, position) {
+  if (users.some((u) => u.identity === identity)) { log(`${identity} はすでに追加済みです`, 'err'); return; }
+  const user = {
+    identity, username, lat: position?.lat ?? DEFAULT_POS.lat, lng: position?.lng ?? DEFAULT_POS.lng,
+    auto: false, timer: null, friends: [], received: [], sent: [], nearby: [], shared: null, radius: null,
+    color: COLORS[users.length % COLORS.length],
+  };
+  try {
+    await login(user);
+    try {
+      const me = await api(user, 'GET', '/user/me');
+      user.username = me.username;
+    } catch (error) {
+      if (error.status !== 404) throw error;
+      const created = await api(user, 'POST', '/user/me', { username });
+      user.username = created.username;
+      log(`${identity}: プロフィールを登録しました (${user.username})`, 'ok');
+    }
+  } catch (error) {
+    log(`${identity}: 追加に失敗しました: ${error.message}`, 'err');
+    return;
+  }
+  users.push(user);
+  makeMarker(user);
+  select(user);
+  savedUsers();
+  log(`${user.username} (${user.id}) でログインしました`, 'ok');
+  await refreshAll();
+}
+
+function removeUser(user) {
+  stopAuto(user);
+  map.removeLayer(user.marker); map.removeLayer(user.circle);
+  users.splice(users.indexOf(user), 1);
+  if (selected === user) selected = users[0] || null;
+  savedUsers(); render();
+}
+
+function select(user) { selected = user; render(); }
+
+// ---- 位置 ----
+async function postLocation(user) {
+  try {
+    const result = await api(user, 'POST', '/location/post', { latitude: user.lat, longitude: user.lng });
+    user.shared = result.shared;
+    user.nearby = result.friends || [];
+    log(`${user.username} 位置送信 (${user.lat.toFixed(5)}, ${user.lng.toFixed(5)}) → 共有=${result.shared} 近くのフレンド=${user.nearby.length}人`, 'ok');
+  } catch (error) {
+    log(`${user.username} 位置送信に失敗: ${error.message}`, 'err');
+  }
+  render();
+}
+
+function setPosition(user, lat, lng, post = true) {
+  user.lat = lat; user.lng = lng;
+  user.marker.setLatLng([lat, lng]); user.circle.setLatLng([lat, lng]);
+  savedUsers();
+  if (post) postLocation(user); else render();
+}
+
+function startAuto(user) {
+  stopAuto(user);
+  user.auto = true;
+  user.timer = setInterval(() => postLocation(user), POST_INTERVAL_MS);
+  postLocation(user);
+}
+function stopAuto(user) { user.auto = false; if (user.timer) clearInterval(user.timer); user.timer = null; }
+
+// ---- フレンド ----
+async function refreshFriends(user) {
+  try {
+    const [friends, requests] = await Promise.all([api(user, 'GET', '/friend/list'), api(user, 'GET', '/friend/requests')]);
+    user.friends = friends.friends || [];
+    user.received = requests.received || [];
+    user.sent = requests.sent || [];
+    user.radius = (await api(user, 'GET', '/setting/radius')).radius_meters;
+    if (user.circle) user.circle.setRadius(user.radius);
+  } catch (error) {
+    log(`${user.username} フレンド・設定の取得に失敗: ${error.message}`, 'err');
+  }
+}
+
+/** 通知距離（フレンドが近くに来たと判定する半径）を変更する。50〜10000m。 */
+async function setRadius(user, value) {
+  const meters = parseInt(value, 10);
+  if (!Number.isFinite(meters) || meters < 50 || meters > 10000) { log('通知距離は 50〜10000 (m) で入力してください', 'err'); render(); return; }
+  try {
+    await api(user, 'PUT', '/setting/radius', { radius_meters: meters });
+    user.radius = meters;
+    user.circle.setRadius(meters);
+    log(`${user.username} の通知距離を ${meters}m にしました`, 'ok');
+  } catch (error) {
+    log(`${user.username} 通知距離の変更に失敗: ${error.message}`, 'err');
+  }
+  render();
+}
+async function refreshAll() { await Promise.all(users.map(refreshFriends)); render(); }
+
+async function act(label, user, path, target) {
+  try {
+    await api(user, 'POST', path, { user_id: target.id });
+    log(`${label}: ${user.username} → ${target.username}`, 'ok');
+    return true;
+  } catch (error) {
+    log(`${label} に失敗 (${user.username} → ${target.username}): ${error.message}`, 'err');
+    return false;
+  }
+}
+function pair() {
+  const a = byId($('fa').value), b = byId($('fb').value);
+  if (!a || !b || a === b) { log('A と B に、別々のユーザーを選んでください', 'err'); return null; }
+  return [a, b];
+}
+$('befriend').onclick = async () => {
+  const p = pair(); if (!p) return;
+  const [a, b] = p;
+  // すでに B から A に申請が届いていれば、申請を重ねず承認だけで成立する。
+  await refreshFriends(a);
+  const alreadyRequestedByB = a.received.some((r) => r.user_id === b.id);
+  if (!alreadyRequestedByB && !(await act('フレンド申請', a, '/friend/send', b))) return;
+  await act('承認', alreadyRequestedByB ? a : b, '/friend/accept', alreadyRequestedByB ? b : a);
+  await refreshAll();
+};
+$('sendOnly').onclick = async () => { const p = pair(); if (p && await act('フレンド申請', p[0], '/friend/send', p[1])) await refreshAll(); };
+$('acceptOnly').onclick = async () => { const p = pair(); if (p && await act('承認', p[1], '/friend/accept', p[0])) await refreshAll(); };
+$('unfriend').onclick = async () => { const p = pair(); if (p && await act('フレンド解除', p[0], '/friend/delete', p[1])) await refreshAll(); };
+
+// ---- 地図 ----
+const map = L.map('map').setView([DEFAULT_POS.lat, DEFAULT_POS.lng], 15);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map);
+map.on('click', (event) => { if (selected) setPosition(selected, event.latlng.lat, event.latlng.lng); else log('先にユーザーを追加・選択してください', 'err'); });
+
+function makeMarker(user) {
+  const icon = L.divIcon({
+    className: '', iconSize: [26, 26], iconAnchor: [13, 26],
+    html: `<div class="pin" style="background:${user.color}"><span>${esc(user.username.charAt(0).toUpperCase())}</span></div>`,
+  });
+  user.marker = L.marker([user.lat, user.lng], { icon, draggable: true }).addTo(map);
+  user.circle = L.circle([user.lat, user.lng], { radius: 50, color: user.color, weight: 1, fillOpacity: .08 }).addTo(map);
+  user.marker.on('click', () => select(user));
+  user.marker.on('dragend', () => { const p = user.marker.getLatLng(); setPosition(user, p.lat, p.lng); });
+}
+
+// ---- 描画 ----
+function render() {
+  const options = users.map((u) => `<option value="${esc(u.id)}">${esc(u.username)}</option>`).join('');
+  const fa = $('fa').value, fb = $('fb').value;
+  $('fa').innerHTML = options; $('fb').innerHTML = options;
+  $('fa').value = byId(fa) ? fa : (users[0]?.id ?? ''); $('fb').value = byId(fb) ? fb : (users[1]?.id ?? users[0]?.id ?? '');
+
+  const sf = $('sf').value;
+  $('sf').innerHTML = options;
+  $('sf').value = byId(sf) ? sf : (selected?.id ?? users[0]?.id ?? '');
+
+  $('users').innerHTML = '';
+  if (!users.length) $('users').innerHTML = '<div class="muted">まだユーザーがいません。上のフォームで追加してください。</div>';
+  for (const user of users) {
+    const card = document.createElement('div');
+    card.className = 'card' + (user === selected ? ' sel' : '');
+    card.style.setProperty('--c', user.color);
+    const friends = user.friends.map((f) => `<span class="chip">${esc(f.username)}</span>`).join('') || '<span class="muted">なし</span>';
+    const received = user.received.map((r) => `<span class="chip pend" title="届いた申請">← ${esc(r.username)}
+      <a href="#" data-a="accept" data-id="${esc(r.user_id)}">承認</a> / <a href="#" data-a="reject" data-id="${esc(r.user_id)}">拒否</a></span>`).join('');
+    const sent = user.sent.map((r) => `<span class="chip pend" title="送った申請">→ ${esc(r.username)}</span>`).join('');
+    const nearby = user.nearby.map((f) => `<span class="chip">${esc(f.username)} ${f.distance_meters}m</span>`).join('') || '<span class="muted">なし</span>';
+    card.innerHTML = `
+      <div class="head"><span class="name">${esc(user.username)}</span>
+        <span><button class="sub" data-a="refresh">更新</button> <button class="danger" data-a="remove">削除</button></span></div>
+      <div class="muted">${esc(user.identity)} / ${esc(user.id)}</div>
+      <div class="coords">
+        <div><label>緯度</label><input data-f="lat" value="${user.lat.toFixed(6)}"></div>
+        <div><label>経度</label><input data-f="lng" value="${user.lng.toFixed(6)}"></div>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <div><label>通知距離 (m) ※地図の円と同じ。50〜10000</label>
+          <input data-f="radius" list="radiusOptions" value="${user.radius ?? ''}" placeholder="読み込み中"></div>
+        <button class="sub" data-a="radius">変更</button>
+      </div>
+      <div class="actions">
+        <button data-a="post">この位置を送信</button>
+        <label style="margin:0;display:flex;align-items:center;gap:4px"><input type="checkbox" style="width:auto" data-a="auto" ${user.auto ? 'checked' : ''}> ${POST_INTERVAL_MS / 1000}秒ごとに自動送信</label>
+        ${user.shared === false ? '<span class="chip pend">プライベート範囲内（共有されていません）</span>' : ''}
+      </div>
+      <div style="margin-top:6px"><label>フレンド</label>${friends}</div>
+      ${received || sent ? `<div><label>申請中</label>${received}${sent}</div>` : ''}
+      <div><label>近くのフレンド（最後の位置送信の結果）</label>${nearby}</div>`;
+    card.onclick = (event) => { if (!event.target.closest('button,input')) select(user); };
+    card.querySelectorAll('a[data-a]').forEach((link) => (link.onclick = async (event) => {
+      event.preventDefault();
+      const target = { id: link.dataset.id, username: userName(link.dataset.id) };
+      const accepted = link.dataset.a === 'accept';
+      if (await act(accepted ? '承認' : '拒否', user, accepted ? '/friend/accept' : '/friend/reject', target)) await refreshAll();
+    }));
+    card.querySelector('[data-a=refresh]').onclick = async () => { await refreshFriends(user); render(); };
+    card.querySelector('[data-a=remove]').onclick = () => removeUser(user);
+    card.querySelector('[data-a=post]').onclick = () => postLocation(user);
+    card.querySelector('[data-a=auto]').onchange = (event) => (event.target.checked ? startAuto(user) : stopAuto(user));
+    const onCoord = () => {
+      const lat = parseFloat(card.querySelector('[data-f=lat]').value), lng = parseFloat(card.querySelector('[data-f=lng]').value);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) setPosition(user, lat, lng);
+      else log('緯度は -90〜90、経度は -180〜180 で入力してください', 'err');
+    };
+    card.querySelectorAll('[data-f=lat],[data-f=lng]').forEach((input) => (input.onchange = onCoord));
+    const radiusInput = card.querySelector('[data-f=radius]');
+    const applyRadius = () => setRadius(user, radiusInput.value);
+    card.querySelector('[data-a=radius]').onclick = applyRadius;
+    radiusInput.onkeydown = (event) => { if (event.key === 'Enter') applyRadius(); };
+    $('users').appendChild(card);
+  }
+}
+
+// ---- 既存ユーザーの検索と申請 ----
+async function searchUsers() {
+  const from = byId($('sf').value);
+  const query = $('sq').value.trim();
+  if (!from) { log('送る側のユーザーを追加・選択してください', 'err'); return; }
+  if (!query) { log('検索するユーザー名を入力してください', 'err'); return; }
+  try {
+    const result = await api(from, 'GET', `/friend/search?username=${encodeURIComponent(query)}`);
+    renderResults(from, result.users || []);
+    log(`「${query}」の検索結果: ${(result.users || []).length}件`, 'ok');
+  } catch (error) {
+    log(`検索に失敗: ${error.message}`, 'err');
+  }
+}
+
+function renderResults(from, found) {
+  const box = $('results');
+  box.innerHTML = found.length ? '' : '<div class="muted">見つかりませんでした</div>';
+  for (const person of found) {
+    const isFriend = from.friends.some((f) => f.user_id === person.user_id);
+    const isSent = from.sent.some((r) => r.user_id === person.user_id);
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.margin = '3px 0';
+    row.innerHTML = `<div><b>${esc(person.username)}</b> <span class="muted">${esc(person.user_id)}</span></div>
+      <button ${isFriend || isSent ? 'disabled' : ''}>${isFriend ? 'フレンド' : isSent ? '申請済み' : '申請'}</button>`;
+    row.querySelector('button').onclick = async () => {
+      if (await act('フレンド申請', from, '/friend/send', { id: person.user_id, username: person.username })) {
+        await refreshFriends(from); render(); renderResults(from, found);
+      }
+    };
+    box.appendChild(row);
+  }
+}
+$('search').onclick = searchUsers;
+$('sq').onkeydown = (event) => { if (event.key === 'Enter') searchUsers(); };
+
+$('addUser').onclick = async () => {
+  const identity = $('newIdentity').value.trim();
+  let username = $('newUsername').value.trim() || identity.replace(/[^A-Za-z0-9_]/g, '_').slice(0, 20);
+  if (!identity) { log('識別子を入力してください', 'err'); return; }
+  await addUser(identity, username, map.getCenter());
+  $('newIdentity').value = ''; $('newUsername').value = '';
+};
+
+// ---- 起動時: 前回のユーザーを復元 ----
+(async () => {
+  for (const saved of store.get('users', [])) await addUser(saved.identity, saved.username, { lat: saved.lat, lng: saved.lng });
+  render();
+})();
+</script>
+</body>
+</html>

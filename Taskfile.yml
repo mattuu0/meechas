@@ -96,3 +96,9 @@ tasks:
     cmds:
       - cd backend/src && go fmt ./...
       - cd auth/src && go fmt ./...
+
+  debug-ui:
+    desc: デバッグ画面を起動 (http://localhost:8000 を開く。.env に CORS_ALLOW_ORIGINS を設定しておく)
+    cmds:
+      - echo "http://localhost:8000"
+      - python3 -m http.server 8000 --directory tools/debug

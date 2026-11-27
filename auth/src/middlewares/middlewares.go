@@ -4,6 +4,8 @@ package middlewares
 import (
 	"errors"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -17,7 +19,17 @@ func Register(server *echo.Echo) {
 
 	server.Use(middleware.Recover())   // panic でサーバーが落ちないようにする
 	server.Use(middleware.RequestID()) // リクエストごとの ID を発行する
-	server.Use(middleware.Logger())    // アクセスログを出力する
+
+	// ブラウザから直接呼ぶデバッグ画面（tools/debug）のために、CORS_ALLOW_ORIGINS が設定されているときだけ
+	// CORS を許可する。例: "*" や "http://localhost:8000,http://127.0.0.1:8000"。未設定なら何もしない。
+	if origins := os.Getenv("CORS_ALLOW_ORIGINS"); origins != "" {
+		server.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+			AllowOrigins: strings.Split(origins, ","),
+			AllowMethods: []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+			AllowHeaders: []string{"Content-Type", "Authorization"},
+		}))
+	}
+	server.Use(middleware.Logger()) // アクセスログを出力する
 }
 
 // newErrorHandler は、ハンドラーが返したエラーを HTTP レスポンスに変換する関数を返す。
