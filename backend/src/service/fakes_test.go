@@ -51,6 +51,16 @@ func (fake *fakeUserRepository) UpdateUsername(ctx context.Context, userID strin
 	return &user, nil
 }
 
+func (fake *fakeUserRepository) UpdateIcon(ctx context.Context, userID string, icon string) (*model.User, error) {
+	user, found := fake.users[userID]
+	if !found {
+		return nil, model.ErrNotFound
+	}
+	user.Icon = icon
+	fake.users[userID] = user
+	return &user, nil
+}
+
 func (fake *fakeUserRepository) FindByIDs(ctx context.Context, userIDs []string) ([]model.User, error) {
 	users := []model.User{}
 	for _, userID := range userIDs {

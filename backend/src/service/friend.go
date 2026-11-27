@@ -21,6 +21,7 @@ const searchLimit = 20
 type FriendSummary struct {
 	UserID   string
 	Username string
+	Icon     string
 	Since    time.Time // フレンドになった日時
 }
 
@@ -28,6 +29,7 @@ type FriendSummary struct {
 type PendingRequest struct {
 	UserID      string // 申請の相手のユーザー ID
 	Username    string
+	Icon        string
 	RequestedAt time.Time
 }
 
@@ -136,7 +138,7 @@ func (service *FriendService) List(ctx context.Context, userID string) ([]Friend
 		return nil, err
 	}
 
-	usernames, err := service.findUsernames(ctx, userID, friendships)
+	users, err := service.findUsers(ctx, userID, friendships)
 	if err != nil {
 		return nil, err
 	}
@@ -144,11 +146,11 @@ func (service *FriendService) List(ctx context.Context, userID string) ([]Friend
 	summaries := make([]FriendSummary, 0, len(friendships))
 	for _, friendship := range friendships {
 		friendID := friendship.OtherUserID(userID)
-		username, found := usernames[friendID]
+		user, found := users[friendID]
 		if !found {
 			continue // ユーザーが削除済みなどで見つからない場合は飛ばす
 		}
-		summaries = append(summaries, FriendSummary{UserID: friendID, Username: username, Since: friendship.UpdatedAt})
+		summaries = append(summaries, FriendSummary{UserID: friendID, Username: user.Username, Icon: user.Icon, Since: friendship.UpdatedAt})
 	}
 	return summaries, nil
 }
@@ -164,7 +166,7 @@ func (service *FriendService) Info(ctx context.Context, userID string, friendUse
 	if err != nil {
 		return nil, err
 	}
-	return &FriendSummary{UserID: friend.ID, Username: friend.Username, Since: friendship.UpdatedAt}, nil
+	return &FriendSummary{UserID: friend.ID, Username: friend.Username, Icon: friend.Icon, Since: friendship.UpdatedAt}, nil
 }
 
 // Requests は、申請中のフレンド申請（受信・送信）を返す。
@@ -174,7 +176,7 @@ func (service *FriendService) Requests(ctx context.Context, userID string) (*Fri
 		return nil, err
 	}
 
-	usernames, err := service.findUsernames(ctx, userID, friendships)
+	users, err := service.findUsers(ctx, userID, friendships)
 	if err != nil {
 		return nil, err
 	}
@@ -182,11 +184,11 @@ func (service *FriendService) Requests(ctx context.Context, userID string) (*Fri
 	requests := &FriendRequests{Received: []PendingRequest{}, Sent: []PendingRequest{}}
 	for _, friendship := range friendships {
 		otherID := friendship.OtherUserID(userID)
-		username, found := usernames[otherID]
+		user, found := users[otherID]
 		if !found {
 			continue
 		}
-		request := PendingRequest{UserID: otherID, Username: username, RequestedAt: friendship.CreatedAt}
+		request := PendingRequest{UserID: otherID, Username: user.Username, Icon: user.Icon, RequestedAt: friendship.CreatedAt}
 
 		// 申請を送ったのが自分なら「送信」、相手なら「受信」。
 		if friendship.RequesterID == userID {
@@ -234,21 +236,21 @@ func (service *FriendService) findFriend(ctx context.Context, userID string, fri
 	return friendship, nil
 }
 
-// findUsernames は、フレンド関係の相手のユーザー名を {ユーザー ID: ユーザー名} でまとめて取得する。
-func (service *FriendService) findUsernames(ctx context.Context, userID string, friendships []model.Friendship) (map[string]string, error) {
+// findUsers は、フレンド関係の相手のユーザー情報を {ユーザー ID: ユーザー} でまとめて取得する。
+func (service *FriendService) findUsers(ctx context.Context, userID string, friendships []model.Friendship) (map[string]model.User, error) {
 	otherIDs := make([]string, 0, len(friendships))
 	for _, friendship := range friendships {
 		otherIDs = append(otherIDs, friendship.OtherUserID(userID))
 	}
 
-	users, err := service.userRepository.FindByIDs(ctx, otherIDs)
+	found, err := service.userRepository.FindByIDs(ctx, otherIDs)
 	if err != nil {
 		return nil, err
 	}
 
-	usernames := make(map[string]string, len(users))
-	for _, user := range users {
-		usernames[user.ID] = user.Username
+	users := make(map[string]model.User, len(found))
+	for _, user := range found {
+		users[user.ID] = user
 	}
-	return usernames, nil
+	return users, nil
 }

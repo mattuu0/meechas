@@ -167,6 +167,37 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /user/me/icon:
+    put:
+      tags: [user]
+      summary: アイコンを変更
+      description: アイコンに使う絵文字を設定する。空文字で外す(アプリはユーザー名の頭文字を表示する)。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [icon]
+              properties:
+                icon:
+                  type: string
+                  maxLength: 8
+                  example: "🐱"
+      responses:
+        "200":
+          description: 変更後のプロフィール
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /friend/search:
     get:
       tags: [friend]
@@ -567,6 +598,10 @@ components:
         username:
           type: string
           example: alice
+        icon:
+          type: string
+          description: アイコンの絵文字。未設定なら空文字
+          example: "🐱"
 
     Friend:
       type: object
@@ -576,6 +611,10 @@ components:
           format: uuid
         username:
           type: string
+        icon:
+          type: string
+          description: アイコンの絵文字。未設定なら空文字
+          example: "🐱"
         since:
           type: string
           format: date-time
@@ -590,6 +629,10 @@ components:
           description: 申請の相手のユーザー ID
         username:
           type: string
+        icon:
+          type: string
+          description: アイコンの絵文字。未設定なら空文字
+          example: "🐱"
         requested_at:
           type: string
           format: date-time
@@ -646,6 +689,10 @@ components:
           format: uuid
         username:
           type: string
+        icon:
+          type: string
+          description: アイコンの絵文字。未設定なら空文字
+          example: "🐱"
         distance_meters:
           type: integer
           description: 自分からの距離(メートル)

@@ -7,12 +7,13 @@ import 'user_avatar.dart';
 /// 地図上のフレンドのピン。ピンの中に、フレンドのアイコン（頭文字）を重ねて表示する。
 /// 旧アプリの SimpleFriendMapPinImg に相当する。
 class FriendMapPin extends StatelessWidget {
-  const FriendMapPin({super.key, required this.name});
+  const FriendMapPin({super.key, required this.name, this.icon = ''});
 
   /// 地図上のピンの大きさ。
   static const double size = 50;
 
   final String name;
+  final String icon;
 
   @override
   Widget build(BuildContext context) {
@@ -27,6 +28,7 @@ class FriendMapPin extends StatelessWidget {
             padding: const EdgeInsets.only(top: 2, right: 1),
             child: UserAvatar(
               name: name,
+              icon: icon,
               size: 37,
               borderColor: AppColors.main,
               borderWidth: 0,

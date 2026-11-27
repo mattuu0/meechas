@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../components/app_toggle.dart';
 import '../components/form_dialog.dart';
+import '../components/icon_picker_dialog.dart';
 import '../components/message_text.dart';
 import '../components/user_avatar.dart';
 import '../components/wheel_dialog.dart';
@@ -113,6 +114,23 @@ class _SettingViewState extends State<SettingView> {
     }
   }
 
+  /// アイコン（絵文字）を選んで変更する。
+  Future<void> _editIcon() async {
+    final session = context.read<SessionController>();
+    final picked = await showIconPickerDialog(
+      context,
+      name: session.user?.username ?? '',
+      current: session.user?.icon ?? '',
+    );
+    if (picked == null) {
+      return;
+    }
+    final error = await session.updateIcon(picked);
+    if (mounted) {
+      showMessage(context, error ?? 'アイコンを変更しました');
+    }
+  }
+
   /// メールアドレスを変更する。確認メールのリンクを開くと確定する。
   Future<void> _changeEmail() async {
     final session = context.read<SessionController>();
@@ -196,11 +214,16 @@ class _SettingViewState extends State<SettingView> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        UserAvatar(
-          name: username,
-          size: 120,
-          borderColor: AppColors.main,
-          borderWidth: 1,
+        GestureDetector(
+          key: const Key('avatar_button'),
+          onTap: _editIcon,
+          child: UserAvatar(
+            name: username,
+            icon: session.user?.icon ?? '',
+            size: 120,
+            borderColor: AppColors.main,
+            borderWidth: 1,
+          ),
         ),
         const SizedBox(width: 16),
         Container(

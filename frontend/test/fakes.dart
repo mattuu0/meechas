@@ -169,6 +169,19 @@ class FakeUserRepository implements UserRepository {
   }
 
   @override
+  Future<AppUser> updateIcon(String icon) async {
+    if (errorToThrow != null) {
+      throw errorToThrow!;
+    }
+    me = AppUser(
+      userId: me?.userId ?? 'user-me',
+      username: me?.username ?? '',
+      icon: icon,
+    );
+    return me!;
+  }
+
+  @override
   Future<AppUser> register(String username) async {
     if (errorToThrow != null) {
       throw errorToThrow!;

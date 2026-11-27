@@ -6,10 +6,12 @@ class NearbyFriend {
     required this.distanceMeters,
     required this.latitude,
     required this.longitude,
+    this.icon = '',
   });
 
   final String userId;
   final String username;
+  final String icon;
 
   /// 自分からの距離（メートル）。
   final int distanceMeters;
@@ -22,6 +24,7 @@ class NearbyFriend {
     return NearbyFriend(
       userId: json['user_id'] as String,
       username: json['username'] as String,
+      icon: json['icon'] as String? ?? '',
       distanceMeters: (json['distance_meters'] as num).toInt(),
       latitude: (json['latitude'] as num).toDouble(),
       longitude: (json['longitude'] as num).toDouble(),

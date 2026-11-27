@@ -71,3 +71,38 @@ func TestUserService_UpdateUsername(test *testing.T) {
 		}
 	})
 }
+
+// TestUserService_UpdateIcon は、アイコン（絵文字）の変更と検証を確認する。
+func TestUserService_UpdateIcon(test *testing.T) {
+	ctx := context.Background()
+
+	test.Run("絵文字を設定できる", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository(model.User{ID: aliceID, Username: "alice"}))
+		user, err := service.UpdateIcon(ctx, aliceID, "🐱")
+		if err != nil || user.Icon != "🐱" {
+			test.Errorf("設定できることを期待しましたが、%+v / %v でした", user, err)
+		}
+	})
+
+	test.Run("空文字でアイコンを外せる", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository(model.User{ID: aliceID, Username: "alice", Icon: "🐱"}))
+		user, err := service.UpdateIcon(ctx, aliceID, "")
+		if err != nil || user.Icon != "" {
+			test.Errorf("外せることを期待しましたが、%+v / %v でした", user, err)
+		}
+	})
+
+	test.Run("長すぎる文字列はエラー", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository(model.User{ID: aliceID, Username: "alice"}))
+		if _, err := service.UpdateIcon(ctx, aliceID, "これは長すぎるアイコンです"); !errors.Is(err, model.ErrInvalidArgument) {
+			test.Errorf("ErrInvalidArgument を期待しましたが、%v でした", err)
+		}
+	})
+
+	test.Run("ユーザーがいなければ ErrNotFound", func(test *testing.T) {
+		service := NewUserService(newFakeUserRepository())
+		if _, err := service.UpdateIcon(ctx, aliceID, "🐱"); !errors.Is(err, model.ErrNotFound) {
+			test.Errorf("ErrNotFound を期待しましたが、%v でした", err)
+		}
+	})
+}

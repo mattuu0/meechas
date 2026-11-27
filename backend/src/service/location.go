@@ -25,6 +25,7 @@ const (
 type NearbyFriend struct {
 	UserID         string
 	Username       string
+	Icon           string
 	DistanceMeters int
 	Latitude       float64
 	Longitude      float64
@@ -138,9 +139,9 @@ func (service *LocationService) Post(ctx context.Context, userID string, latitud
 	if err != nil {
 		return nil, err
 	}
-	usernames := make(map[string]string, len(friendUsers))
+	friendByID := make(map[string]model.User, len(friendUsers))
 	for _, friendUser := range friendUsers {
-		usernames[friendUser.ID] = friendUser.Username
+		friendByID[friendUser.ID] = friendUser
 	}
 
 	// nearbyUsers は近い順に並んでいるので、その順番のまま結果を作る。
@@ -158,13 +159,14 @@ func (service *LocationService) Post(ctx context.Context, userID string, latitud
 		if nearbyUser.DistanceMeters > float64(friendRadiusMap[nearbyUser.UserID]) {
 			continue
 		}
-		username, found := usernames[nearbyUser.UserID]
+		friendUser, found := friendByID[nearbyUser.UserID]
 		if !found {
 			continue
 		}
 		friends = append(friends, NearbyFriend{
 			UserID:         nearbyUser.UserID,
-			Username:       username,
+			Username:       friendUser.Username,
+			Icon:           friendUser.Icon,
 			DistanceMeters: int(math.Round(nearbyUser.DistanceMeters)),
 			Latitude:       nearbyUser.Latitude,
 			Longitude:      nearbyUser.Longitude,

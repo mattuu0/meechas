@@ -4,10 +4,12 @@ class Friend {
     required this.userId,
     required this.username,
     required this.since,
+    this.icon = '',
   });
 
   final String userId;
   final String username;
+  final String icon;
 
   /// フレンドになった日時。
   final DateTime since;
@@ -16,6 +18,7 @@ class Friend {
     return Friend(
       userId: json['user_id'] as String,
       username: json['username'] as String,
+      icon: json['icon'] as String? ?? '',
       since: DateTime.parse(json['since'] as String),
     );
   }

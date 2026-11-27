@@ -13,11 +13,12 @@ import (
 type userResponse struct {
 	UserID   string `json:"user_id"`
 	Username string `json:"username"`
+	Icon     string `json:"icon"`
 }
 
 // newUserResponse は model.User をレスポンス用の形に変換する。
 func newUserResponse(user model.User) userResponse {
-	return userResponse{UserID: user.ID, Username: user.Username}
+	return userResponse{UserID: user.ID, Username: user.Username, Icon: user.Icon}
 }
 
 // UserController は、ユーザー自身のプロフィールに関するエンドポイントを提供する。
@@ -35,6 +36,7 @@ func (userController *UserController) Register(group *echo.Group) {
 	group.POST("/user/me", userController.RegisterProfile)
 	group.GET("/user/me", userController.Get)
 	group.PUT("/user/me", userController.UpdateProfile)
+	group.PUT("/user/me/icon", userController.UpdateIcon)
 }
 
 // registerRequest は、プロフィール登録のリクエスト本文。
@@ -64,6 +66,25 @@ func (userController *UserController) UpdateProfile(echoCtx echo.Context) error 
 	}
 
 	user, err := userController.userService.UpdateUsername(echoCtx.Request().Context(), middlewares.UserID(echoCtx), request.Username)
+	if err != nil {
+		return err
+	}
+	return echoCtx.JSON(http.StatusOK, newUserResponse(*user))
+}
+
+// iconRequest は、アイコン変更のリクエスト本文。
+type iconRequest struct {
+	Icon string `json:"icon"`
+}
+
+// UpdateIcon は PUT /user/me/icon の処理。自分のアイコン（絵文字）を変更する。
+func (userController *UserController) UpdateIcon(echoCtx echo.Context) error {
+	var request iconRequest
+	if err := bindBody(echoCtx, &request); err != nil {
+		return err
+	}
+
+	user, err := userController.userService.UpdateIcon(echoCtx.Request().Context(), middlewares.UserID(echoCtx), request.Icon)
 	if err != nil {
 		return err
 	}

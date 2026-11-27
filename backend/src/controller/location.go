@@ -19,6 +19,7 @@ type postLocationRequest struct {
 type nearbyFriendResponse struct {
 	UserID         string  `json:"user_id"`
 	Username       string  `json:"username"`
+	Icon           string  `json:"icon"`
 	DistanceMeters int     `json:"distance_meters"`
 	Latitude       float64 `json:"latitude"`
 	Longitude      float64 `json:"longitude"`
@@ -64,7 +65,7 @@ func (locationController *LocationController) Post(echoCtx echo.Context) error {
 	response := postLocationResponse{Shared: result.Shared, Friends: make([]nearbyFriendResponse, 0, len(result.Friends))}
 	for _, friend := range result.Friends {
 		response.Friends = append(response.Friends, nearbyFriendResponse{
-			UserID: friend.UserID, Username: friend.Username, DistanceMeters: friend.DistanceMeters,
+			UserID: friend.UserID, Username: friend.Username, Icon: friend.Icon, DistanceMeters: friend.DistanceMeters,
 			Latitude: friend.Latitude, Longitude: friend.Longitude,
 		})
 	}

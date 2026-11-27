@@ -18,6 +18,9 @@ type UserRepository interface {
 	// ユーザーがいなければ model.ErrNotFound を返す。
 	UpdateUsername(ctx context.Context, userID string, username string) (*model.User, error)
 
+	// UpdateIcon は自分のアイコンを変更する。ユーザーがいなければ model.ErrNotFound を返す。
+	UpdateIcon(ctx context.Context, userID string, icon string) (*model.User, error)
+
 	// FindByID は ID でユーザーを 1 人取得する。いなければ model.ErrNotFound を返す。
 	FindByID(ctx context.Context, userID string) (*model.User, error)
 
@@ -52,6 +55,17 @@ func (repo *userRepository) UpdateUsername(ctx context.Context, userID string, u
 	if errors.Is(result.Error, gorm.ErrDuplicatedKey) {
 		return nil, model.ErrConflict
 	}
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, model.ErrNotFound
+	}
+	return repo.FindByID(ctx, userID)
+}
+
+func (repo *userRepository) UpdateIcon(ctx context.Context, userID string, icon string) (*model.User, error) {
+	result := repo.database.WithContext(ctx).Model(&model.User{}).Where("id = ?", userID).Update("icon", icon)
 	if result.Error != nil {
 		return nil, result.Error
 	}

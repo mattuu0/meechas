@@ -4,17 +4,20 @@ class PendingRequest {
     required this.userId,
     required this.username,
     required this.requestedAt,
+    this.icon = '',
   });
 
   /// 申請の相手のユーザー ID。
   final String userId;
   final String username;
+  final String icon;
   final DateTime requestedAt;
 
   factory PendingRequest.fromJson(Map<String, dynamic> json) {
     return PendingRequest(
       userId: json['user_id'] as String,
       username: json['username'] as String,
+      icon: json['icon'] as String? ?? '',
       requestedAt: DateTime.parse(json['requested_at'] as String),
     );
   }

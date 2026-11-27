@@ -185,6 +185,7 @@ class _FriendSearchSheetState extends State<FriendSearchSheet> {
         for (final user in controller.searchResults)
           UserCard(
             name: user.username,
+            icon: user.icon,
             actions: [
               RequestButton(
                 isRequested: controller.requestedUserIds.contains(user.userId),

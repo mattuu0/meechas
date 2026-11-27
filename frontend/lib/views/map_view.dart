@@ -135,7 +135,7 @@ class _MapViewState extends State<MapView> {
           width: FriendMapPin.size,
           height: FriendMapPin.size,
           alignment: Alignment.topCenter,
-          child: FriendMapPin(name: friend.username),
+          child: FriendMapPin(name: friend.username, icon: friend.icon),
         ),
       if (userLocation != null)
         Marker(

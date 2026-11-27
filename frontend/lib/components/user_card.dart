@@ -13,6 +13,7 @@ class UserCard extends StatelessWidget {
     required this.actions,
     this.borderColor = AppColors.main,
     this.subtitle,
+    this.icon = '',
   });
 
   /// ユーザー名。
@@ -27,6 +28,9 @@ class UserCard extends StatelessWidget {
   /// 名前の上に表示する補助の文字（フレンドの居場所など）。
   final String? subtitle;
 
+  /// アイコンの絵文字。
+  final String icon;
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -40,7 +44,7 @@ class UserCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          UserAvatar(name: name, borderColor: borderColor),
+          UserAvatar(name: name, icon: icon, borderColor: borderColor),
           const SizedBox(width: 16),
           Expanded(
             child: Column(

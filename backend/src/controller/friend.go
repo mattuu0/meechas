@@ -14,6 +14,7 @@ import (
 type friendResponse struct {
 	UserID   string    `json:"user_id"`
 	Username string    `json:"username"`
+	Icon     string    `json:"icon"`
 	Since    time.Time `json:"since"`
 }
 
@@ -21,6 +22,7 @@ type friendResponse struct {
 type pendingRequestResponse struct {
 	UserID      string    `json:"user_id"`
 	Username    string    `json:"username"`
+	Icon        string    `json:"icon"`
 	RequestedAt time.Time `json:"requested_at"`
 }
 
@@ -96,7 +98,7 @@ func (friendController *FriendController) List(echoCtx echo.Context) error {
 
 	responses := make([]friendResponse, 0, len(summaries))
 	for _, summary := range summaries {
-		responses = append(responses, friendResponse{UserID: summary.UserID, Username: summary.Username, Since: summary.Since})
+		responses = append(responses, friendResponse{UserID: summary.UserID, Username: summary.Username, Icon: summary.Icon, Since: summary.Since})
 	}
 	return echoCtx.JSON(http.StatusOK, map[string]any{"friends": responses})
 }
@@ -121,7 +123,7 @@ func (friendController *FriendController) Info(echoCtx echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return echoCtx.JSON(http.StatusOK, friendResponse{UserID: summary.UserID, Username: summary.Username, Since: summary.Since})
+	return echoCtx.JSON(http.StatusOK, friendResponse{UserID: summary.UserID, Username: summary.Username, Icon: summary.Icon, Since: summary.Since})
 }
 
 // handleAction は、「自分のユーザー ID と対象の user_id を渡して実行し、成功したら 204 を返す」
@@ -145,7 +147,7 @@ func toPendingResponses(requests []service.PendingRequest) []pendingRequestRespo
 	responses := make([]pendingRequestResponse, 0, len(requests))
 	for _, request := range requests {
 		responses = append(responses, pendingRequestResponse{
-			UserID: request.UserID, Username: request.Username, RequestedAt: request.RequestedAt,
+			UserID: request.UserID, Username: request.Username, Icon: request.Icon, RequestedAt: request.RequestedAt,
 		})
 	}
 	return responses

@@ -5,18 +5,21 @@ import '../config/app_text_styles.dart';
 
 /// ユーザーのアイコン。
 ///
-/// 旧アプリはサーバーの画像を表示していたが、新しい backend にはアイコン画像の
-/// 仕組みがないので、ユーザー名の頭文字を丸いアイコンに表示する。
+/// 本人が選んだ絵文字を丸いアイコンに表示する。未設定なら、ユーザー名の頭文字を表示する。
 class UserAvatar extends StatelessWidget {
   const UserAvatar({
     super.key,
     required this.name,
+    this.icon = '',
     this.size = 55,
     this.borderColor = AppColors.formBorder,
     this.borderWidth = 1.5,
   });
 
   final String name;
+
+  /// アイコンの絵文字。空ならユーザー名の頭文字を表示する。
+  final String icon;
   final double size;
   final Color borderColor;
   final double borderWidth;
@@ -24,7 +27,9 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // 名前の最初の 1 文字（絵文字などの複数コード単位の文字も壊さない）。
-    final initial = name.isEmpty
+    final initial = icon.isNotEmpty
+        ? icon
+        : name.isEmpty
         ? '?'
         : String.fromCharCode(name.runes.first).toUpperCase();
 

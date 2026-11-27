@@ -138,6 +138,17 @@ class SessionController extends ChangeNotifier {
     }
   }
 
+  /// アイコン（絵文字）を変更する。失敗したらエラーメッセージを返す。
+  Future<String?> updateIcon(String icon) async {
+    try {
+      _user = await _userRepository.updateIcon(icon.trim());
+      notifyListeners();
+      return null;
+    } on ApiException catch (error) {
+      return error.message;
+    }
+  }
+
   /// パスワードを持つアカウント（メール登録）かどうか。
   Future<bool> hasPassword() => _gateway.hasPassword();
 

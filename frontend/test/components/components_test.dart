@@ -33,6 +33,13 @@ void main() {
       expect(find.text('A'), findsOneWidget);
     });
 
+    testWidgets('絵文字のアイコンがあるときは、頭文字の代わりに表示する', (tester) async {
+      await pumpScreen(tester, const UserAvatar(name: 'alice', icon: '🐱'));
+
+      expect(find.text('🐱'), findsOneWidget);
+      expect(find.text('A'), findsNothing);
+    });
+
     testWidgets('日本語の名前は、最初の 1 文字を表示する', (tester) async {
       await pumpScreen(tester, const UserAvatar(name: 'かれんこん'));
 

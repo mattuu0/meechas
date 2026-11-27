@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/meecha/backend/model"
 	"github.com/meecha/backend/repository"
@@ -50,6 +52,18 @@ func (service *UserService) UpdateUsername(ctx context.Context, userID string, u
 		return nil, model.NewConflict("そのユーザー名は使われています")
 	}
 	return user, err
+}
+
+// maxIconRunes は、アイコンに使える最大の文字数。肌の色や ZWJ で連結した絵文字も入るよう、余裕を持たせる。
+const maxIconRunes = 8
+
+// UpdateIcon は、自分のアイコン（絵文字）を変更する。空文字ならアイコンを外す。
+func (service *UserService) UpdateIcon(ctx context.Context, userID string, icon string) (*model.User, error) {
+	icon = strings.TrimSpace(icon)
+	if utf8.RuneCountInString(icon) > maxIconRunes {
+		return nil, model.NewInvalidArgument("icon は絵文字 1 つで指定してください")
+	}
+	return service.userRepository.UpdateIcon(ctx, userID, icon)
 }
 
 // Get は、ユーザー自身のプロフィールを取得する。

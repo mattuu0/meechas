@@ -30,6 +30,15 @@ class UserRepository {
     return AppUser.fromJson(json);
   }
 
+  /// アイコン（絵文字）を変更する。空文字でアイコンを外す。
+  Future<AppUser> updateIcon(String icon) async {
+    final json = await _apiClient.put(
+      '/user/me/icon',
+      body: {'icon': icon},
+    ) as Map<String, dynamic>;
+    return AppUser.fromJson(json);
+  }
+
   /// 初回ログイン後に、ユーザー名を登録する。
   Future<AppUser> register(String username) async {
     final json = await _apiClient.post(

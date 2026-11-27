@@ -8,6 +8,7 @@ import '../components/user_card.dart';
 import '../config/app_colors.dart';
 import '../config/app_text_styles.dart';
 import '../controller/friend_controller.dart';
+import '../controller/nearby_friend_controller.dart';
 import 'friend_search_sheet.dart';
 
 /// フレンド画面。「フレンド」「承認前」「申請中」の 3 つのタブと、ユーザー検索ボタンがある。
@@ -87,6 +88,11 @@ class _FriendViewState extends State<FriendView> {
   /// 選択中のタブの一覧。
   Widget _buildList() {
     final controller = context.watch<FriendController>();
+    // 近くにいるフレンド（通知距離の範囲内）だけが、位置を受け取れている。
+    final nearby = {
+      for (final friend in context.watch<NearbyFriendController>().friends)
+        friend.userId: friend,
+    };
 
     final List<Widget> cards;
     final String emptyText;
@@ -97,8 +103,11 @@ class _FriendViewState extends State<FriendView> {
           for (final friend in controller.friends)
             UserCard(
               name: friend.username,
+              icon: friend.icon,
               borderColor: AppColors.formBorder,
-              subtitle: 'どこにいるかわからない',
+              subtitle: nearby[friend.userId] == null
+                  ? '近くにいません'
+                  : '約${nearby[friend.userId]!.distanceMeters}m 先にいます',
               actions: [
                 NoButton(
                   onPressed: () => _run(controller.deleteFriend(friend.userId)),
@@ -112,6 +121,7 @@ class _FriendViewState extends State<FriendView> {
           for (final request in controller.received)
             UserCard(
               name: request.username,
+              icon: request.icon,
               actions: [
                 YesButton(
                   onPressed: () => _run(controller.accept(request.userId)),
@@ -129,6 +139,7 @@ class _FriendViewState extends State<FriendView> {
           for (final request in controller.sent)
             UserCard(
               name: request.username,
+              icon: request.icon,
               actions: [
                 NoButton(
                   tooltip: '申請を取り消す',

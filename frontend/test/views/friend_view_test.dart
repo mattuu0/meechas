@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meecha/components/app_buttons.dart';
 import 'package:meecha/controller/friend_controller.dart';
+import 'package:meecha/controller/nearby_friend_controller.dart';
+import 'package:meecha/model/nearby_friend.dart';
+import 'package:meecha/service/location_monitor.dart';
+import 'package:meecha/service/location_provider.dart';
 import 'package:meecha/model/api_exception.dart';
 import 'package:meecha/model/app_user.dart';
 import 'package:meecha/model/friend.dart';
@@ -30,12 +36,30 @@ PendingRequest requestOf(String userId, String username) {
 
 void main() {
   late FakeFriendRepository repository;
+  late FakeLocationProvider locationProvider;
+  late FakeLocationRepository locationRepository;
+  late LocationMonitor monitor;
+  late NearbyFriendController nearbyController;
 
   setUp(() {
+    locationProvider = FakeLocationProvider();
+    locationRepository = FakeLocationRepository();
+    monitor = LocationMonitor(
+      provider: locationProvider,
+      repository: locationRepository,
+      notificationService: FakeNotificationService(),
+      interval: const Duration(seconds: 3),
+    );
+    nearbyController = NearbyFriendController(monitor);
     repository = FakeFriendRepository()
       ..friends = [friendOf('f1', 'alice'), friendOf('f2', 'bob')]
       ..received = [requestOf('r1', 'carol')]
       ..sent = [requestOf('s1', 'dave')];
+  });
+
+  tearDown(() async {
+    nearbyController.dispose();
+    await monitor.dispose();
   });
 
   Future<void> pumpFriendView(WidgetTester tester) async {
@@ -45,6 +69,9 @@ void main() {
       providers: [
         ChangeNotifierProvider<FriendController>(
           create: (context) => FriendController(repository),
+        ),
+        ChangeNotifierProvider<NearbyFriendController>.value(
+          value: nearbyController,
         ),
       ],
     );
@@ -57,7 +84,36 @@ void main() {
     expect(find.text('フレンド'), findsOneWidget); // タブ
     expect(find.text('alice'), findsOneWidget);
     expect(find.text('bob'), findsOneWidget);
-    expect(find.text('どこにいるかわからない'), findsNWidgets(2));
+    expect(find.text('近くにいません'), findsNWidgets(2));
+  });
+
+  testWidgets('近くにいるフレンドには、距離を表示する', (tester) async {
+    locationRepository.results.add(
+      const LocationResult(
+        shared: true,
+        friends: [
+          NearbyFriend(
+            userId: 'f1',
+            username: 'alice',
+            distanceMeters: 120,
+            latitude: 35.0,
+            longitude: 139.0,
+          ),
+        ],
+      ),
+    );
+    await pumpFriendView(tester);
+    await monitor.start();
+    locationProvider.controller.add(const GeoPoint(35.0, 139.0));
+    // 位置の送信は一定間隔のタイマーで行われる。テストの時計を進めて、送信させる。
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+
+    expect(find.text('約120m 先にいます'), findsOneWidget);
+    expect(find.text('近くにいません'), findsOneWidget);
+
+    // 位置の送信タイマーを止めておく（残っていると後片付けで検出される）。
+    unawaited(monitor.stop());
   });
 
   testWidgets('フレンドがいなければ、案内の文字を表示する', (tester) async {

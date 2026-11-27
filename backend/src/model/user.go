@@ -16,6 +16,9 @@ type User struct {
 	// Username はフレンド検索に使う一意のユーザー名。
 	Username string `gorm:"uniqueIndex;not null"`
 
+	// Icon はアイコンに使う絵文字（1 文字）。未設定なら空で、アプリはユーザー名の頭文字を表示する。
+	Icon string `gorm:"not null;default:''"`
+
 	// CreatedAt は登録日時。GORM が INSERT 時に自動で設定する。
 	CreatedAt time.Time
 }
