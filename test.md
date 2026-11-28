@@ -76,11 +76,13 @@ task staging:run -- -users 200 -friends 8 -duration 5m
 task staging:run -- -users 5000 -friends 20 -setup db -duration 5m
 ```
 
-- **初期状態では、ステージングの PostgreSQL は、ポートを公開していない**（本番と同じ）。DB に直接つなぐときだけ、
-  [`docker-compose.staging.yml`](docker-compose.staging.yml) の `postgres:` の `ports:` の 2 行（コメントアウトされている）を有効にして、
-  `task staging:up` を実行する。この PC の中だけ（`127.0.0.1:15433`）に公開される。接続先は、`task staging:*` が設定済み。
-  - ⚠️ **`postgres` コンテナが作り直されるので、ステージングの DB を tmpfs（メモリ）に置いているときは、準備済みのデータが消える。**
-    テスト中は、実行しない。消えたあとは、準備し直すか、下のスナップショットから復元する
+- **接続先は、`task staging:*` が、自動で設定する。** ステージングの postgres は、ポートを公開していない（本番と同じ）ので、
+  `localhost` からはつながらない。そこで、起動中の postgres の**コンテナの IP**と、`.env.staging` のユーザー名・パスワードから、
+  接続できる接続先を、毎回調べて使う（Linux の Docker）。再起動も、設定の変更も、要らない
+  - Docker Desktop（macOS / Windows）では、コンテナの IP に、ホストからつなげない。その場合は、
+    [`docker-compose.staging.yml`](docker-compose.staging.yml) の `postgres:` の `ports:` の 2 行（コメントアウトされている）を有効にして、
+    `task staging:up` を実行する（`127.0.0.1:15433` に公開される）。
+    ⚠️ **`postgres` コンテナが作り直されるので、DB を tmpfs（メモリ）に置いているときは、準備済みのデータが消える。** テスト中は、実行しない
 - 一度準備した状態は、**スナップショット**に保存して、次回から準備をスキップできる
   （DB を tmpfs に置いて、コンテナを作り直すたびにデータが消える環境では、特に便利）:
 
@@ -261,5 +263,7 @@ task staging:down     # 停止だけ (データは残る)
 | 別のサービスに転送された（301 など） | ポート `18090` を、別のものが使っている。`.env.staging` の `STAGING_PORT` を変えて、`staging.json` の `target` も合わせる |
 | 事前準備の失敗が多い（401） | `-private-key` が `keys-staging/private.pem` になっているか（本番の鍵や、別の鍵だと、401 になる。それが正しい動作）。鍵を作り直したときは、`task staging:down` → `task staging:up`（api と auth が、鍵を読み直す） |
 | 事前準備の失敗が多い（429） | 接続元 IP のヘッダーが付いていない（`staging.json` の `client_ip_header`）。または、`-setup-concurrency` を小さくする |
-| API 経由の事前準備を、並列数を上げると止まる | backend の DB 接続が尽きている（backend に接続数の上限がなく、PostgreSQL の既定の最大接続数は 100）。`-setup db`（DB に直接）を使うか、`-setup-concurrency` を小さくする |
+| 事前準備を、並列数を上げると止まる | backend の DB 接続が尽きている（backend に接続数の上限がなく、PostgreSQL の既定の最大接続数は 100）。`-setup-concurrency` を小さくする |
+| `PostgreSQL ... に接続できません` | 表示された接続先（ホスト:ポート）を確認する。`localhost:15433` と出ているときは、ポートを公開していないか、コンテナが動いていない（`task staging:ps`）。`task staging:*` 経由で実行すれば、コンテナの IP を自動で使う |
+| 事前準備を、API 経由で、並列数を上げると止まる | backend の DB 接続が尽きている（backend に接続数の上限がなく、PostgreSQL の既定の最大接続数は 100）。`-setup db`（DB に直接）を使うか、`-setup-concurrency` を小さくする |
 | 起動に失敗する | `task staging:logs` で原因を確認。`.env.staging` の値が足りないときは、`.env.staging.example` と見比べる |

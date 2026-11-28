@@ -31,9 +31,9 @@ services:
       - ./keys-staging/private.pem:/keys/private.pem:ro
 
   postgres:
-    # 【任意】負荷テストの事前準備を、DB に直接書き込む方法 (-setup db) や、スナップショットで行うときだけ、次の 2 行を有効にする。
-    # 有効にして task staging:up すると、postgres が作り直される。この環境は DB を tmpfs (メモリ) に置いているので、
-    # 作り直すと、準備済みのデータは消える（消えたあとは、準備し直すか、スナップショットから復元する）。
+    # 【任意】Linux の Docker では、ポートを公開しなくても、task staging:* が、コンテナの IP で自動でつなぐ。
+    # macOS / Windows の Docker Desktop など、コンテナの IP につなげない環境でだけ、次の 2 行を有効にする
+    # （有効にして task staging:up すると、postgres が作り直されるので、tmpfs のデータは消える）。
     # ports:
     #   - "127.0.0.1:${STAGING_POSTGRES_PORT:-15433}:5432"
     volumes:

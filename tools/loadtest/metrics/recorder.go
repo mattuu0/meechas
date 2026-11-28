@@ -329,6 +329,21 @@ func makePoint(second int, stepSeconds int, merged *group) SeriesPoint {
 	return point
 }
 
+// Window は、計測開始から fromSecond 秒以上 toSecond 秒未満の間の結果を、まとめて集計する。
+// 段階ごとの判定（step）で、段階の後半だけを測るために使う。
+func (recorder *Recorder) Window(fromSecond int, toSecond int) GroupSummary {
+	recorder.mutex.Lock()
+	defer recorder.mutex.Unlock()
+
+	merged := newGroup()
+	for second := max(fromSecond, 0); second < min(toSecond, len(recorder.bySecond)); second++ {
+		if recorder.bySecond[second] != nil {
+			merged.merge(recorder.bySecond[second])
+		}
+	}
+	return summarizeGroup(merged)
+}
+
 // summarizeGroup は、集計を、レポートに出す形にする。
 func summarizeGroup(source *group) GroupSummary {
 	summary := GroupSummary{

@@ -123,6 +123,10 @@ func (model Model) formStatusLines() []string {
 			"目標の負荷: 位置情報 %.1f 件/秒  (%d 人 ÷ %s)   フレンド関係 約 %d 組",
 			model.settings.OfferedRequestsPerSecond(), model.settings.Users, model.settings.Interval,
 			model.settings.Users*model.settings.AverageFriends/2)))
+		if processes := model.settings.ProcessCount(); processes > 1 {
+			lines = append(lines, mutedStyle.Render(fmt.Sprintf(
+				"プロセス: %d 個に分けて動かします（1 プロセス %d 人まで）", processes, model.settings.UsersPerProcess())))
+		}
 	}
 
 	// 入力の問題（最大 3 件）。

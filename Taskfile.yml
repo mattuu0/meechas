@@ -12,6 +12,22 @@ vars:
     docker compose -p meecha-staging --env-file .env.staging
     -f docker-compose.prod.yml -f docker-compose.staging.yml
 
+  # ステージングの PostgreSQL の接続先 (負荷テストの、DB に直接書き込む事前準備とスナップショットで使う)。
+  # ステージングの postgres は、ホストにポートを公開していない (本番と同じ) ので、localhost からはつなげない。
+  # Linux の Docker では、ホストから、コンテナの IP に直接つなげるので、起動中のコンテナの IP を、毎回調べて使う。
+  # コンテナが動いていないときは、公開用のポート (localhost:15433) を使う。
+  # ユーザー名・パスワード・DB 名は、.env.staging の値を使う。
+  # Task のシェルは、コマンドが 1 つでも失敗すると止まる (set -e) ので、取得できない場合に備えて、
+  # 各行に || true を付けている (コンテナが未起動の staging:up でも、この変数は評価されるため)。
+  STAGING_DATABASE_URL:
+    sh: |
+      ip=$(docker inspect -f '{{`{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}`}}' meecha-staging-postgres-1 2>/dev/null || true)
+      user=$(grep -E '^POSTGRES_USER=' .env.staging 2>/dev/null | cut -d= -f2- || true)
+      password=$(grep -E '^POSTGRES_PASSWORD=' .env.staging 2>/dev/null | cut -d= -f2- || true)
+      database=$(grep -E '^POSTGRES_DB=' .env.staging 2>/dev/null | cut -d= -f2- || true)
+      if [ -n "$ip" ]; then host="$ip:5432"; else host="localhost:${STAGING_POSTGRES_PORT:-15433}"; fi
+      echo "postgres://${user:-meecha}:${password:-staging-postgres-password}@${host}/${database:-meecha}?sslmode=disable"
+
 tasks:
   default:
     cmds:
@@ -190,7 +206,7 @@ tasks:
   staging:loadtest:
     desc: "ステージング: 負荷テスト (TUI)。例: task staging:loadtest -- -users 200"
     env:
-      LOADTEST_DATABASE_URL: "postgres://meecha:staging-postgres-password@localhost:15433/meecha?sslmode=disable"
+      LOADTEST_DATABASE_URL: "{{.STAGING_DATABASE_URL}}"
     cmds:
       - go -C tools/loadtest build -o ../../.bin/loadtest .
       - ./.bin/loadtest tui -config tools/loadtest/staging.json {{.CLI_ARGS}}
@@ -198,7 +214,7 @@ tasks:
   staging:run:
     desc: "ステージング: 負荷テスト (画面なし)。例: task staging:run -- -users 200 -duration 5m"
     env:
-      LOADTEST_DATABASE_URL: "postgres://meecha:staging-postgres-password@localhost:15433/meecha?sslmode=disable"
+      LOADTEST_DATABASE_URL: "{{.STAGING_DATABASE_URL}}"
     cmds:
       - go -C tools/loadtest build -o ../../.bin/loadtest .
       - ./.bin/loadtest run -config tools/loadtest/staging.json {{.CLI_ARGS}}

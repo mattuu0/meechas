@@ -70,6 +70,8 @@ func (snapshot Snapshot) toConfig() (Config, error) {
 		{"interval", snapshot.Interval, &settings.Interval},
 		{"duration", snapshot.Duration, &settings.Duration},
 		{"ramp_up", snapshot.RampUp, &settings.RampUp},
+		{"step_duration", snapshot.StepDuration, &settings.StepDuration},
+		{"step_max_p95", snapshot.StepMaxP95, &settings.StepMaxP95},
 		{"request_timeout", snapshot.RequestTimeout, &settings.RequestTimeout},
 		{"progress_interval", snapshot.ProgressInterval, &settings.ProgressInterval},
 	}
@@ -86,6 +88,13 @@ func (snapshot Snapshot) toConfig() (Config, error) {
 	settings.Issuer = snapshot.Issuer
 	settings.Audience = snapshot.Audience
 	settings.ClientIPHeader = snapshot.ClientIPHeader
+	settings.Mode = snapshot.Mode
+	settings.StepStartUsers = snapshot.StepStartUsers
+	settings.StepUsers = snapshot.StepUsers
+	settings.StepMaxErrorRate = snapshot.StepMaxErrorRate
+	settings.StepMinThroughput = snapshot.StepMinThroughput
+	settings.MaxRPSPerProcess = snapshot.MaxRPSPerProcess
+	settings.MaxProcesses = snapshot.MaxProcesses
 	settings.Users = snapshot.Users
 	settings.AverageFriends = snapshot.AverageFriends
 	settings.CenterLatitude = snapshot.CenterLatitude

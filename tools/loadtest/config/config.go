@@ -41,6 +41,32 @@ func SetupModes() []string {
 	return []string{SetupAPI, SetupDatabase}
 }
 
+// DefaultDatabaseURL は、-database-url を指定しなかったときの、PostgreSQL の接続先。
+//
+// 環境変数 LOADTEST_DATABASE_URL があれば、それを使う（task staging:* が、ステージングの接続先を設定する）。
+// なければ、ステージングの PostgreSQL（docker-compose.staging.yml）に、ホストから直接つなぐための、公開用のポートの接続先。
+// ユーザー名・パスワード・DB 名は、.env.staging.example の初期値と同じ。
+func DefaultDatabaseURL() string {
+	if fromEnvironment := os.Getenv("LOADTEST_DATABASE_URL"); fromEnvironment != "" {
+		return fromEnvironment
+	}
+	return "postgres://meecha:staging-postgres-password@localhost:15433/meecha?sslmode=disable"
+}
+
+// 負荷のかけ方。
+const (
+	// ModeSteady は、決めた人数で、決めた時間、一定の負荷をかける。
+	ModeSteady = "steady"
+
+	// ModeStep は、人数を少しずつ増やして、何人まで耐えられるか（限界）を調べる。
+	ModeStep = "step"
+)
+
+// Modes は、選べる負荷のかけ方の一覧。
+func Modes() []string {
+	return []string{ModeSteady, ModeStep}
+}
+
 // Layouts は、選べる配置の一覧。
 func Layouts() []string {
 	return []string{LayoutUniform, LayoutClustered, LayoutFriendGroups}
@@ -84,6 +110,38 @@ type Config struct {
 
 	// RampUp は、全ユーザーが送信を始めるまでにかける時間（一斉に始まらないようにする）。
 	RampUp time.Duration
+
+	// Mode は、負荷のかけ方（steady か step）。step のときは、Users が、増やしていく人数の上限になる。
+	// 準備するユーザー・フレンド関係は、上限の人数分。
+	Mode string
+
+	// StepStartUsers は、step のときの、最初の段階の人数。
+	StepStartUsers int
+
+	// StepUsers は、step のときの、1 段階ごとに増やす人数。
+	StepUsers int
+
+	// StepDuration は、step のときの、1 段階の長さ。段階の後半（人数が増えて落ち着いたあと）を測って、判定する。
+	StepDuration time.Duration
+
+	// StepMaxErrorRate は、step のときの、段階が「耐えた」と言える、失敗の割合の上限（0〜1）。
+	StepMaxErrorRate float64
+
+	// StepMaxP95 は、step のときの、段階が「耐えた」と言える、p95 レスポンス時間の上限。
+	StepMaxP95 time.Duration
+
+	// StepMinThroughput は、step のときの、段階が「耐えた」と言える、目標の件数に対する実際の件数の割合の下限（0〜1）。
+	// サーバーが遅くなると、各ユーザーは前の応答を待つので、送れる件数が減る。それを見つけるための値。
+	StepMinThroughput float64
+
+	// MaxRPSPerProcess は、1 つのプロセスが出す、リクエストの件数（件/秒）の上限。
+	// 負荷をかけるツール自身が、1 プロセスでは、あまり多くの件数を出せない（CPU を使い切る）ので、
+	// 人数が多いときは、ユーザーを、複数のプロセスに分けて動かす。0 なら、1 プロセスにまとめる。
+	MaxRPSPerProcess float64
+
+	// MaxProcesses は、起動するプロセスの数の上限。0 なら、上限なし（必要な数だけ起動する）。
+	// 上限に達すると、1 プロセスあたりのユーザーを増やして、収める（MaxRPSPerProcess を超える）。
+	MaxProcesses int
 
 	// CenterLatitude / CenterLongitude は、ユーザーが動き回る範囲の中心。
 	CenterLatitude  float64
@@ -134,7 +192,7 @@ type Config struct {
 	// SetupMode は、事前準備の方法（api か db）。
 	SetupMode string
 
-	// DatabaseURL は、SetupMode が db のときの、PostgreSQL の接続先（例: postgres://user:pass@localhost:5432/meecha）。
+	// DatabaseURL は、SetupMode が db のとき、およびスナップショットの保存・復元のときの、PostgreSQL の接続先。
 	// パスワードを含むので、設定ファイルやレポートには書き出さない。-database-url か、環境変数 LOADTEST_DATABASE_URL で渡す。
 	DatabaseURL string
 
@@ -173,6 +231,14 @@ func Default() Config {
 		Interval:             3 * time.Second,
 		Duration:             time.Minute,
 		RampUp:               10 * time.Second,
+		Mode:                 ModeSteady,
+		StepStartUsers:       50,
+		StepUsers:            50,
+		StepDuration:         30 * time.Second,
+		StepMaxErrorRate:     0.01,
+		StepMaxP95:           time.Second,
+		StepMinThroughput:    0.8,
+		MaxRPSPerProcess:     400,
 		CenterLatitude:       35.681236, // 東京駅
 		CenterLongitude:      139.767125,
 		AreaRadiusMeters:     1500,
@@ -190,7 +256,7 @@ func Default() Config {
 		Seed:                 0, // 0 のときは、実行時刻から決める
 		RequestTimeout:       10 * time.Second,
 		SetupMode:            SetupAPI,
-		DatabaseURL:          os.Getenv("LOADTEST_DATABASE_URL"),
+		DatabaseURL:          DefaultDatabaseURL(),
 		SetupConcurrency:     20,
 		MaxSetupFailureRatio: 0.05,
 		OutputDir:            "loadtest-results",
@@ -272,6 +338,16 @@ func newFlagSet(config *Config, usageOutput io.Writer) *flag.FlagSet {
 	flags.DurationVar(&config.Duration, "duration", config.Duration, "負荷をかける時間 (事前準備は含まない)")
 	flags.DurationVar(&config.RampUp, "ramp-up", config.RampUp, "全ユーザーが送信を始めるまでにかける時間")
 
+	flags.StringVar(&config.Mode, "mode", config.Mode, "負荷のかけ方 (steady=一定の負荷 / step=人数を少しずつ増やして、耐えられる人数の限界を調べる。step のとき、-users は増やす上限)")
+	flags.IntVar(&config.StepStartUsers, "step-start", config.StepStartUsers, "step: 最初の段階の人数")
+	flags.IntVar(&config.StepUsers, "step-users", config.StepUsers, "step: 1 段階ごとに増やす人数")
+	flags.DurationVar(&config.StepDuration, "step-duration", config.StepDuration, "step: 1 段階の長さ (後半を測って判定する)")
+	flags.Float64Var(&config.StepMaxErrorRate, "step-max-error", config.StepMaxErrorRate, "step: 失敗の割合がこれを超えたら、耐えられなかったと判定する (0〜1)")
+	flags.DurationVar(&config.StepMaxP95, "step-max-p95", config.StepMaxP95, "step: p95 のレスポンス時間がこれを超えたら、耐えられなかったと判定する")
+	flags.Float64Var(&config.MaxRPSPerProcess, "max-rps-per-process", config.MaxRPSPerProcess, "1 プロセスが出す件数の上限 (件/秒)。人数が多いと、ユーザーを複数のプロセスに分けて動かす。0 なら 1 プロセスにまとめる")
+	flags.IntVar(&config.MaxProcesses, "max-processes", config.MaxProcesses, "起動するプロセスの数の上限 (0 なら、必要な数だけ。上限に達すると、1 プロセスあたりのユーザーが増える)")
+	flags.Float64Var(&config.StepMinThroughput, "step-min-throughput", config.StepMinThroughput, "step: 実際の件数が、目標の件数のこの割合を下回ったら、耐えられなかったと判定する (0〜1)")
+
 	flags.Float64Var(&config.CenterLatitude, "center-lat", config.CenterLatitude, "動き回る範囲の中心の緯度")
 	flags.Float64Var(&config.CenterLongitude, "center-lon", config.CenterLongitude, "動き回る範囲の中心の経度")
 	flags.Float64Var(&config.AreaRadiusMeters, "area-radius", config.AreaRadiusMeters, "動き回る範囲の半径 (メートル)")
@@ -291,9 +367,9 @@ func newFlagSet(config *Config, usageOutput io.Writer) *flag.FlagSet {
 	flags.Int64Var(&config.Seed, "seed", config.Seed, "乱数の種 (0 なら新しく決める。同じ値なら同じユーザー・関係・動きになる)")
 	flags.DurationVar(&config.RequestTimeout, "timeout", config.RequestTimeout, "1 リクエストのタイムアウト")
 	flags.StringVar(&config.SetupMode, "setup", config.SetupMode, "事前準備の方法 (api=API 経由 / db=PostgreSQL に直接書き込む。db は桁違いに速い)")
-	flags.StringVar(&config.DatabaseURL, "database-url", config.DatabaseURL, "-setup db のときの、PostgreSQL の接続先 (環境変数 LOADTEST_DATABASE_URL でも渡せる。設定ファイルには保存されない)")
-	flags.StringVar(&config.SnapshotFile, "snapshot", config.SnapshotFile, "事前準備した状態を保存する SQL ファイル (.gz なら圧縮)。なければ準備して保存し、あれば準備をスキップして復元する。-database-url が必要")
-	flags.IntVar(&config.SetupConcurrency, "setup-concurrency", config.SetupConcurrency, "API 経由の事前準備の並列数 (大きくしすぎると、サーバーの DB 接続が尽きる)")
+	flags.StringVar(&config.DatabaseURL, "database-url", config.DatabaseURL, "-setup db と -snapshot で使う、PostgreSQL の接続先 (初期値は、環境変数 LOADTEST_DATABASE_URL、なければステージングの公開ポート。設定ファイルには保存されない)")
+	flags.StringVar(&config.SnapshotFile, "snapshot", config.SnapshotFile, "事前準備した状態を保存する SQL ファイル (.gz なら圧縮)。なければ準備して保存し、あれば準備をスキップして復元する")
+	flags.IntVar(&config.SetupConcurrency, "setup-concurrency", config.SetupConcurrency, "API 経由の事前準備の並列数 (大きくしすぎると、サーバーの DB 接続が尽きて止まることがある)")
 	flags.Float64Var(&config.MaxSetupFailureRatio, "max-setup-failure", config.MaxSetupFailureRatio, "事前準備の失敗がこの割合を超えたら中止する (0〜1)")
 
 	flags.StringVar(&config.OutputDir, "out", config.OutputDir, "レポートの出力先 (この下に実行ごとのフォルダを作る)")
@@ -333,6 +409,17 @@ func (config Config) Validate() error {
 	check(config.Interval > 0, "-interval は 0 より大きくしてください")
 	check(config.Duration > 0, "-duration は 0 より大きくしてください")
 	check(config.RampUp >= 0, "-ramp-up は 0 以上にしてください")
+	check(config.MaxRPSPerProcess >= 0, "-max-rps-per-process は 0 以上にしてください")
+	check(config.MaxProcesses >= 0, "-max-processes は 0 以上にしてください")
+	check(slices.Contains(Modes(), config.Mode), "-mode は "+strings.Join(Modes(), " / ")+" のどちらかにしてください")
+	if config.Mode == ModeStep {
+		check(config.StepStartUsers >= 1 && config.StepStartUsers <= config.Users, "-step-start は、1 以上、-users 以下にしてください")
+		check(config.StepUsers >= 1, "-step-users は 1 以上にしてください")
+		check(config.StepDuration > 0, "-step-duration は 0 より大きくしてください")
+		check(inRange(config.StepMaxErrorRate), "-step-max-error は 0〜1 にしてください")
+		check(config.StepMaxP95 > 0, "-step-max-p95 は 0 より大きくしてください")
+		check(inRange(config.StepMinThroughput), "-step-min-throughput は 0〜1 にしてください")
+	}
 
 	check(config.CenterLatitude >= -85 && config.CenterLatitude <= 85, "-center-lat は -85〜85 にしてください")
 	check(config.CenterLongitude >= -180 && config.CenterLongitude <= 180, "-center-lon は -180〜180 にしてください")
@@ -388,6 +475,15 @@ type Snapshot struct {
 	Interval             string  `json:"interval"`
 	Duration             string  `json:"duration"`
 	RampUp               string  `json:"ramp_up"`
+	Mode                 string  `json:"mode"`
+	StepStartUsers       int     `json:"step_start_users"`
+	StepUsers            int     `json:"step_users"`
+	StepDuration         string  `json:"step_duration"`
+	StepMaxErrorRate     float64 `json:"step_max_error_rate"`
+	StepMaxP95           string  `json:"step_max_p95"`
+	StepMinThroughput    float64 `json:"step_min_throughput"`
+	MaxRPSPerProcess     float64 `json:"max_rps_per_process"`
+	MaxProcesses         int     `json:"max_processes"`
 	CenterLatitude       float64 `json:"center_latitude"`
 	CenterLongitude      float64 `json:"center_longitude"`
 	AreaRadiusMeters     float64 `json:"area_radius_meters"`
@@ -429,6 +525,15 @@ func (config Config) Snapshot() Snapshot {
 		Interval:             config.Interval.String(),
 		Duration:             config.Duration.String(),
 		RampUp:               config.RampUp.String(),
+		Mode:                 config.Mode,
+		StepStartUsers:       config.StepStartUsers,
+		StepUsers:            config.StepUsers,
+		StepDuration:         config.StepDuration.String(),
+		StepMaxErrorRate:     config.StepMaxErrorRate,
+		StepMaxP95:           config.StepMaxP95.String(),
+		StepMinThroughput:    config.StepMinThroughput,
+		MaxRPSPerProcess:     config.MaxRPSPerProcess,
+		MaxProcesses:         config.MaxProcesses,
 		CenterLatitude:       config.CenterLatitude,
 		CenterLongitude:      config.CenterLongitude,
 		AreaRadiusMeters:     config.AreaRadiusMeters,
@@ -453,4 +558,55 @@ func (config Config) Snapshot() Snapshot {
 		ProgressInterval:     config.ProgressInterval.String(),
 		OfferedRPS:           config.OfferedRequestsPerSecond(),
 	}
+}
+
+// StepCount は、step のとき、人数を増やしていく段階の数（最初の段階を含む）。
+func (config Config) StepCount() int {
+	if config.StepUsers < 1 {
+		return 1
+	}
+	remaining := max(config.Users-config.StepStartUsers, 0)
+	return 1 + (remaining+config.StepUsers-1)/config.StepUsers
+}
+
+// StepUsersAt は、段階 index（0 から）の人数を返す。上限（Users）は超えない。
+func (config Config) StepUsersAt(index int) int {
+	return min(config.StepStartUsers+index*config.StepUsers, config.Users)
+}
+
+// PlannedDuration は、負荷をかける、予定の長さを返す。
+// step のときは、すべての段階を終えた場合の長さ（途中で限界が見つかれば、これより早く終わる）。
+func (config Config) PlannedDuration() time.Duration {
+	if config.Mode == ModeStep {
+		return time.Duration(config.StepCount()) * config.StepDuration
+	}
+	return config.Duration
+}
+
+// UsersPerProcess は、1 つのプロセスが担当するユーザーの数を返す。
+//
+// 1 人のユーザーは、間隔ごとに 1 回の位置情報と、確率で追加のリクエストを送る。
+// 1 プロセスの件数が MaxRPSPerProcess を超えないように、人数を決める。
+// MaxProcesses があって、足りないときは、全員が収まる人数まで増やす。
+func (config Config) UsersPerProcess() int {
+	if config.MaxRPSPerProcess <= 0 {
+		return max(config.Users, 1)
+	}
+	perUser := (1 + config.ExtraRequestRatio) / config.Interval.Seconds() // 1 人あたりの件数（件/秒）
+	perProcess := max(int(config.MaxRPSPerProcess/perUser), 1)
+	if config.MaxProcesses > 0 {
+		perProcess = max(perProcess, (config.Users+config.MaxProcesses-1)/config.MaxProcesses)
+	}
+	return perProcess
+}
+
+// ProcessCount は、必要なプロセスの数を返す。1 のときは、子プロセスを使わず、このプロセスだけで動かす。
+func (config Config) ProcessCount() int {
+	perProcess := config.UsersPerProcess()
+	return max((config.Users+perProcess-1)/perProcess, 1)
+}
+
+// ToConfig は、記録された設定（Snapshot）を、設定に戻す。子プロセスに、設定を渡すときに使う。
+func (snapshot Snapshot) ToConfig() (Config, error) {
+	return snapshot.toConfig()
 }

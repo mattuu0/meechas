@@ -82,6 +82,13 @@ func PlanConfigFrom(settings config.Config, runID string) PlanConfig {
 	}
 }
 
+// PlanFor は、設定（乱数の種を含む）から、世界の設計図を作る。
+// 同じ設定なら、どのプロセスで作っても、同じ設計図になる（子プロセスが、親と同じユーザーを扱うため）。
+func PlanFor(settings config.Config) Plan {
+	rng := rand.New(rand.NewPCG(uint64(settings.Seed), 1))
+	return BuildPlan(PlanConfigFrom(settings, identity.NewRunID(settings.Seed)), rng)
+}
+
 // BuildPlan は、世界の設計図を作る。同じ乱数（種）なら、同じ設計図になる。
 func BuildPlan(planConfig PlanConfig, rng *rand.Rand) Plan {
 	users := identity.NewUsers(planConfig.Users, planConfig.RunID, rng)

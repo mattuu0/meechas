@@ -34,6 +34,12 @@ type dashboardData struct {
 
 	// Setup は、事前準備の進み具合。
 	Setup []world.StageProgress
+
+	// StepUsers は、人数を増やすモードの、いまの段階の人数（それ以外は 0）。Steps は、終えた段階の結果。MaxUsers は、人数の上限。
+	StepUsers int
+	Steps     []report.StepResult
+	MaxUsers  int
+	StepTotal int
 }
 
 // twoColumnMinWidth は、グラフと表を左右に並べる、最小の画面の幅。
@@ -111,6 +117,9 @@ func headerLine(data dashboardData) string {
 	}
 	if data.Phase == runner.PhaseLoad || data.Phase == runner.PhaseFinishing {
 		line += mutedStyle.Render(fmt.Sprintf("   動作中のユーザー %d / %d 人", data.ActiveUsers, data.Users))
+		if data.StepUsers > 0 {
+			line += "  " + boldStyle.Render(fmt.Sprintf("段階 %d/%d: %d 人", len(data.Steps)+1, data.StepTotal, data.StepUsers))
+		}
 	}
 	return line
 }
@@ -184,7 +193,18 @@ func statsLines(data dashboardData) []string {
 		mutedStyle.Render("p50"), boldStyle.Render(formatMillis(overall.Latency.P50)),
 		mutedStyle.Render("p95"), boldStyle.Render(formatMillis(overall.Latency.P95)),
 		mutedStyle.Render("p99"), boldStyle.Render(formatMillis(overall.Latency.P99)))
-	return []string{first, second}
+	lines := []string{first, second}
+
+	// 人数を増やすモードでは、いま耐えられている最大の人数を示す。
+	if len(data.Steps) > 0 {
+		capacity := report.SummarizeCapacity(data.Steps, data.MaxUsers)
+		style := goodStyle
+		if capacity.FailedUsers > 0 {
+			style = badStyle
+		}
+		lines = append(lines, style.Render("▶ "+capacity.Summary))
+	}
+	return lines
 }
 
 // chartLines は、3 つのグラフ（リクエスト数、レスポンス時間、失敗の割合）を、
@@ -250,6 +270,20 @@ func maxOfAtLeast(values []float64, floor float64) float64 {
 func tableLines(data dashboardData, width int, height int) []string {
 	var lines []string
 	overall := data.Summary.Overall
+
+	// 人数を増やすモードでは、段階ごとの結果を、先頭に出す（直近の 8 段階）。
+	if len(data.Steps) > 0 {
+		lines = append(lines, boldStyle.Render("段階ごとの結果"))
+		for _, step := range data.Steps[max(len(data.Steps)-8, 0):] {
+			verdict, style := "耐えた", goodStyle
+			if !step.Passed {
+				verdict, style = "✗ 耐えられない", badStyle
+			}
+			lines = append(lines, fmt.Sprintf("  %5d 人  %5.0f/%-5.0f 件/秒  p95 %-7s %s",
+				step.Users, step.RequestsPerSecond, step.ExpectedRPS, formatMillis(step.P95Millis), style.Render(verdict)))
+		}
+		lines = append(lines, "")
+	}
 
 	lines = append(lines, boldStyle.Render("ステータスコード別の割合"))
 	rows := report.StatusRows(overall)

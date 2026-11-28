@@ -15,6 +15,8 @@ func HTML(report *Report) (string, error) {
 		Title:       "負荷テストの結果 " + report.Meta.RunID,
 		StatusRows:  StatusRows(report.Load.Overall),
 		Operations:  report.Load.Operations,
+		Steps:       report.Steps,
+		Capacity:    report.Capacity,
 		Interrupted: report.Meta.Interrupted,
 	}
 
@@ -54,6 +56,8 @@ type htmlView struct {
 	Title           string
 	StatusRows      []StatusRow
 	Operations      []metrics.OperationSummary
+	Steps           []StepResult
+	Capacity        *Capacity
 	Interrupted     bool
 	ThroughputChart template.HTML
 	LatencyChart    template.HTML
@@ -131,6 +135,15 @@ dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; 
   <div class="card"><div class="label">目標の負荷</div><div class="value">{{printf "%.1f" .Report.Config.OfferedRPS}}</div><div class="note">件/秒（位置情報のみ）</div></div>
 </div>
 
+{{if .Steps}}
+<h2>人数を増やした結果（何人まで耐えられたか）</h2>
+{{if .Capacity}}<div class="panel"><strong>{{.Capacity.Summary}}</strong></div>{{end}}
+<div class="panel scroll"><table>
+<thead><tr><th class="num">段階</th><th class="num">人数</th><th class="num">実際 / 目標 (件/秒)</th><th class="num">達成</th><th class="num">失敗</th><th class="num">p50</th><th class="num">p95</th><th>判定</th></tr></thead>
+<tbody>{{range .Steps}}<tr><td class="num">{{.Step}}</td><td class="num">{{.Users}}</td><td class="num">{{printf "%.0f" .RequestsPerSecond}} / {{printf "%.0f" .ExpectedRPS}}</td><td class="num">{{percent .Throughput}}</td><td class="num">{{percent .ErrorRate}}</td><td class="num">{{millis .P50Millis}}</td><td class="num">{{millis .P95Millis}}</td><td>{{if .Passed}}耐えた{{else}}<span class="interrupted">✗ 耐えられない</span>{{range .FailReasons}}<br><small>{{.}}</small>{{end}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+{{end}}
+
 <h2>時間ごとの推移</h2>
 <div class="panel"><h3>1 秒あたりのリクエスト数</h3>{{.ThroughputChart}}</div>
 <div class="panel"><h3>レスポンス時間</h3>{{.LatencyChart}}</div>
@@ -166,7 +179,8 @@ dt { color: var(--muted); } dd { margin: 0; font-variant-numeric: tabular-nums; 
 <div class="panel"><dl>
 <dt>ユーザー</dt><dd>{{.Report.Config.Users}} 人（フレンド平均 {{.Report.Config.AverageFriends}} 人）</dd>
 <dt>位置情報の送信</dt><dd>{{.Report.Config.Interval}} ごと</dd>
-<dt>負荷の時間</dt><dd>{{.Report.Config.Duration}}（立ち上げ {{.Report.Config.RampUp}}）</dd>
+{{if eq .Report.Config.Mode "step"}}<dt>負荷のかけ方</dt><dd>人数を増やす: {{.Report.Config.StepStartUsers}} 人から、{{.Report.Config.StepDuration}} ごとに {{.Report.Config.StepUsers}} 人ずつ、最大 {{.Report.Config.Users}} 人まで</dd>
+<dt>判定の基準</dt><dd>失敗 {{percent .Report.Config.StepMaxErrorRate}} 以下 / p95 {{.Report.Config.StepMaxP95}} 以下 / 実際の件数が目標の {{percent .Report.Config.StepMinThroughput}} 以上</dd>{{else}}<dt>負荷の時間</dt><dd>{{.Report.Config.Duration}}（立ち上げ {{.Report.Config.RampUp}}）</dd>{{end}}
 <dt>配置</dt><dd>{{.Report.Config.Layout}}（動き回る範囲 半径 {{printf "%.0f" .Report.Config.AreaRadiusMeters}} m、速度 {{printf "%.1f" .Report.Config.SpeedMetersPerSecond}} m/s）</dd>
 <dt>密集地 / フレンドの距離</dt><dd>{{.Report.Config.Clusters}} か所（広がり {{printf "%.0f" .Report.Config.ClusterRadiusMeters}} m） / {{printf "%.0f" .Report.Config.FriendDistanceMeters}} m</dd>
 <dt>通知距離</dt><dd>{{.Report.Config.RadiusMinMeters}}〜{{.Report.Config.RadiusMaxMeters}} m</dd>

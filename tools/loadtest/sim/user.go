@@ -12,6 +12,12 @@ import (
 	"github.com/meecha/loadtest/world"
 )
 
+// Recorder は、リクエストの結果の記録先。metrics.Recorder（このプロセスで集計）も、
+// metrics.Collector（子プロセスで集めて、親へ送る）も、これを満たす。
+type Recorder interface {
+	Record(result metrics.Result)
+}
+
 // UserSettings は、仮想ユーザーの動かし方の設定。
 type UserSettings struct {
 	// Interval は、位置情報を送る間隔。
@@ -26,13 +32,13 @@ type VirtualUser struct {
 	profile  world.Profile
 	walker   *Walker
 	client   *target.Client
-	recorder *metrics.Recorder
+	recorder Recorder
 	settings UserSettings
 	rng      *rand.Rand
 }
 
 // NewVirtualUser は VirtualUser を作る。
-func NewVirtualUser(profile world.Profile, walker *Walker, client *target.Client, recorder *metrics.Recorder, settings UserSettings, rng *rand.Rand) *VirtualUser {
+func NewVirtualUser(profile world.Profile, walker *Walker, client *target.Client, recorder Recorder, settings UserSettings, rng *rand.Rand) *VirtualUser {
 	return &VirtualUser{
 		profile:  profile,
 		walker:   walker,

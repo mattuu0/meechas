@@ -25,7 +25,15 @@ func Text(report *Report) string {
 	write("  対象              %s\n", config.Target)
 	write("  ユーザー          %d 人 (フレンド平均 %d 人)\n", config.Users, config.AverageFriends)
 	write("  位置情報の送信    %s ごと (目標 %.1f 件/秒)\n", config.Interval, config.OfferedRPS)
-	write("  負荷の時間        %s (実際 %.1f 秒)%s\n", config.Duration, report.Meta.LoadDurationSeconds, interruptedMark(report))
+	if config.Mode == "step" {
+		write("  負荷のかけ方      人数を増やす: %d 人から、%s ごとに %d 人ずつ、最大 %d 人まで (実際 %.1f 秒)%s\n",
+			config.StepStartUsers, config.StepDuration, config.StepUsers, config.Users, report.Meta.LoadDurationSeconds, interruptedMark(report))
+	} else {
+		write("  負荷の時間        %s (実際 %.1f 秒)%s\n", config.Duration, report.Meta.LoadDurationSeconds, interruptedMark(report))
+	}
+	if report.Meta.Processes > 1 {
+		write("  プロセス          %d 個（1 プロセスの件数の上限 %.0f 件/秒）\n", report.Meta.Processes, config.MaxRPSPerProcess)
+	}
 	write("  配置              %s / 範囲 半径 %.0f m / 速度 %.1f m/s\n", config.Layout, config.AreaRadiusMeters, config.SpeedMetersPerSecond)
 	write("  通知距離          %d〜%d m / プライベート範囲 半径 %d m (%.0f%% のユーザー)\n",
 		config.RadiusMinMeters, config.RadiusMaxMeters, config.PrivateRadiusMeters, config.PrivateRangeRatio*100)
@@ -37,6 +45,27 @@ func Text(report *Report) string {
 	write("  レスポンス        平均 %s / p50 %s / p90 %s / p95 %s / p99 %s / 最大 %s\n\n",
 		formatMillis(overall.Latency.Mean), formatMillis(overall.Latency.P50), formatMillis(overall.Latency.P90),
 		formatMillis(overall.Latency.P95), formatMillis(overall.Latency.P99), formatMillis(overall.Latency.Max))
+
+	if len(report.Steps) > 0 {
+		write("■ 人数を増やした結果（何人まで耐えられたか）\n")
+		write("  判定: 失敗 %.1f%% 以下 / p95 %s 以下 / 実際の件数が目標の %.0f%% 以上\n", config.StepMaxErrorRate*100, config.StepMaxP95, config.StepMinThroughput*100)
+		write("  %4s %7s %9s %9s %7s %9s %9s  %s\n", "段階", "人数", "実際/目標", "達成", "失敗", "p50", "p95", "判定")
+		for _, step := range report.Steps {
+			verdict := "耐えた"
+			if !step.Passed {
+				verdict = "✗ 耐えられない"
+			}
+			write("  %4d %7d %4.0f/%-4.0f %8.0f%% %6.2f%% %9s %9s  %s\n", step.Step, step.Users, step.RequestsPerSecond, step.ExpectedRPS,
+				step.Throughput*100, step.ErrorRate*100, formatMillis(step.P50Millis), formatMillis(step.P95Millis), verdict)
+			for _, reason := range step.FailReasons {
+				write("       ・%s\n", reason)
+			}
+		}
+		if report.Capacity != nil {
+			write("\n  ▶ %s\n", report.Capacity.Summary)
+		}
+		write("\n")
+	}
 
 	write("■ ステータスコード別の割合\n")
 	for _, row := range StatusRows(overall) {

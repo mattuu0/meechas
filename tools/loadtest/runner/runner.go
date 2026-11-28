@@ -13,11 +13,9 @@ import (
 	"time"
 
 	"github.com/meecha/loadtest/config"
-	"github.com/meecha/loadtest/geo"
 	"github.com/meecha/loadtest/identity"
 	"github.com/meecha/loadtest/metrics"
 	"github.com/meecha/loadtest/report"
-	"github.com/meecha/loadtest/sim"
 	"github.com/meecha/loadtest/target"
 	"github.com/meecha/loadtest/world"
 )
@@ -61,6 +59,12 @@ type Status struct {
 	// Recent は、直近の 1 秒ごとの時系列（最大 recentSeconds 秒）。まだ終わっていない最新の 1 秒は含まない。
 	Recent []metrics.SeriesPoint
 
+	// StepUsers は、step のとき、いまの段階の人数。それ以外は 0。
+	StepUsers int
+
+	// Steps は、step のとき、ここまでに終えた段階ごとの結果。
+	Steps []report.StepResult
+
 	// ReportDir は、レポートの出力先（完了後）。
 	ReportDir string
 }
@@ -74,10 +78,12 @@ type Run struct {
 	message       string
 	progress      *world.Progress
 	recorder      *metrics.Recorder
-	fleet         *sim.Fleet
+	fleet         loadFleet
 	loadStartedAt time.Time
 	loadEndedAt   time.Time
 	reportDir     string
+	stepUsers     int
+	steps         []report.StepResult
 }
 
 // New は、設定から Run を作る。実行は Execute で行う。
@@ -101,6 +107,8 @@ func (run *Run) Status() Status {
 	recorder, fleet := run.recorder, run.fleet
 	loadStartedAt, loadEndedAt := run.loadStartedAt, run.loadEndedAt
 	reportDir := run.reportDir
+	stepUsers := run.stepUsers
+	steps := append([]report.StepResult{}, run.steps...)
 	run.mutex.Unlock()
 
 	status := Status{
@@ -108,6 +116,8 @@ func (run *Run) Status() Status {
 		Message:    message,
 		Setup:      run.progress.Snapshot(),
 		OfferedRPS: run.config.OfferedRequestsPerSecond(),
+		StepUsers:  stepUsers,
+		Steps:      steps,
 		ReportDir:  reportDir,
 	}
 	if recorder == nil {
@@ -124,9 +134,28 @@ func (run *Run) Status() Status {
 		status.ActiveUsers = fleet.Active()
 	}
 
-	currentSecond := int(elapsed.Seconds())
+	// 子プロセスの結果は、少し遅れて届くので、その分は、まだ届いていない最新の秒として、含めない。
+	lag := 0
+	if fleet != nil {
+		lag = int(fleet.Lag().Seconds())
+	}
+	currentSecond := int(elapsed.Seconds()) - lag
 	status.Recent = recorder.SeriesBetween(currentSecond-recentSeconds, currentSecond)
 	return status
+}
+
+// setStepUsers は、step のとき、いまの段階の人数を記録する。
+func (run *Run) setStepUsers(users int) {
+	run.mutex.Lock()
+	defer run.mutex.Unlock()
+	run.stepUsers = users
+}
+
+// addStep は、終えた段階の結果を記録する。
+func (run *Run) addStep(result report.StepResult) {
+	run.mutex.Lock()
+	defer run.mutex.Unlock()
+	run.steps = append(run.steps, result)
 }
 
 func (run *Run) setPhase(phase Phase, message string) {
@@ -156,7 +185,6 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 
 	// 乱数は、種が同じなら、同じユーザー・同じフレンド関係・同じ動きになるように、用途ごとに分ける。
 	baseSeed := uint64(settings.Seed)
-	planRNG := rand.New(rand.NewPCG(baseSeed, 1))
 	fleetRNG := rand.New(rand.NewPCG(baseSeed, 2))
 
 	// ---- 準備: 鍵の読み込み、クライアント、疎通確認 ----
@@ -174,7 +202,7 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 		return nil, fmt.Errorf("対象 %s に接続できません: %w", settings.Target, err)
 	}
 
-	plan := world.BuildPlan(world.PlanConfigFrom(settings, identity.NewRunID(settings.Seed)), planRNG)
+	plan := world.PlanFor(settings)
 
 	// ---- 事前準備: ユーザー、設定、フレンド関係 ----
 	run.setPhase(PhaseSetup, "ユーザーとフレンド関係を作っています")
@@ -183,31 +211,67 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 		return nil, err
 	}
 
+	// ---- 負荷の前の準備 ----
+	// ユーザーが多いときは、複数の子プロセスに分けて動かす（1 プロセスの件数の上限は、-max-rps-per-process）。
+	// 子プロセスは、先にすべて起動して、準備（設計図とトークンの作成）を済ませておく。
+	var processes *processFleet
+	if settings.ProcessCount() > 1 {
+		run.setPhase(PhaseSetup, fmt.Sprintf("子プロセス %d 個を起動しています（1 プロセス %d 人まで）", settings.ProcessCount(), settings.UsersPerProcess()))
+		processes, err = startProcessFleet(ctx, settings)
+		if err != nil {
+			return nil, err
+		}
+		defer processes.Kill()
+	} else {
+		// このプロセスだけで動かす。全員分のトークンを、並列で作っておく。
+		run.setPhase(PhaseSetup, "全ユーザーのトークンを作っています")
+		userIDs := make([]string, len(plan.Profiles))
+		for index, profile := range plan.Profiles {
+			userIDs[index] = profile.User.ID
+		}
+		if err := tokens.Warm(userIDs); err != nil {
+			return nil, fmt.Errorf("トークンを作れません: %w", err)
+		}
+	}
+
 	// ---- 負荷 ----
 	loadStartedAt := time.Now()
 	recorder := metrics.NewRecorder(loadStartedAt)
-	fleet := &sim.Fleet{}
+
+	var fleet loadFleet
+	var failed <-chan struct{} // 子プロセスが失敗したときに閉じられる（このプロセスだけのときは nil で、何も起きない）
+	if processes != nil {
+		processes.Attach(recorder, loadStartedAt)
+		fleet, failed = processes, processes.Failed()
+	} else {
+		users := buildVirtualUsers(settings, plan, client, recorder, 0, len(plan.Profiles))
+		fleet = newLocalFleet(users, settings.Interval, fleetRNG)
+	}
 	run.mutex.Lock()
 	run.recorder, run.fleet, run.loadStartedAt = recorder, fleet, loadStartedAt
 	run.mutex.Unlock()
 	run.setPhase(PhaseLoad, "負荷をかけています")
 
-	loadCtx, stopLoad := context.WithCancel(context.WithoutCancel(ctx))
-	defer stopLoad()
-
-	users := run.buildVirtualUsers(plan, client, recorder)
-	fleet.Start(loadCtx, users, settings.RampUp, settings.Interval, fleetRNG)
-
+	var steps []report.StepResult
 	interrupted := false
-	select {
-	case <-time.After(settings.Duration):
-	case <-ctx.Done():
+	if settings.Mode == config.ModeStep {
+		// 人数を少しずつ増やして、限界を探す。
+		steps, interrupted = run.runSteps(ctx, fleet, failed, recorder, loadStartedAt)
+	} else if err := fleet.Start(0, len(plan.Profiles), settings.RampUp); err != nil {
 		interrupted = true
+	} else {
+		// 決めた人数で、決めた時間、一定の負荷をかける。
+		select {
+		case <-time.After(settings.Duration):
+		case <-ctx.Done():
+			interrupted = true
+		case <-failed:
+			interrupted = true
+		}
 	}
 
 	run.setPhase(PhaseFinishing, "負荷を止めて、応答を待っています")
-	stopLoad()
-	fleet.Wait()
+	fleetErr := fleet.Stop()
 
 	loadEndedAt := time.Now()
 	run.mutex.Lock()
@@ -225,6 +289,8 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 		Setup:        setupReport,
 		LoadRecorder: recorder,
 		LoadElapsed:  loadEndedAt.Sub(loadStartedAt),
+		Steps:        steps,
+		Processes:    settings.ProcessCount(),
 	})
 
 	directory := filepath.Join(settings.OutputDir, fmt.Sprintf("%s-%s", loadStartedAt.Format("20060102-150405"), finalReport.Meta.RunID))
@@ -237,7 +303,9 @@ func (run *Run) execute(ctx context.Context, startedAt time.Time) (*report.Repor
 	run.mutex.Lock()
 	run.reportDir = directory
 	run.mutex.Unlock()
-	return finalReport, nil
+
+	// 子プロセスが失敗していたときは、そこまでの結果でレポートは作るが、エラーとしても伝える。
+	return finalReport, fleetErr
 }
 
 // setup は、事前準備を行う。スナップショットが指定されていれば、あるときは復元（準備のスキップ）、
@@ -368,22 +436,4 @@ func describeSetupFailure(setupReport world.SetupReport, maxRatio float64) error
 		message.WriteString("  ・対象の backend のログを確認してください。\n")
 	}
 	return errors.New(strings.TrimRight(message.String(), "\n"))
-}
-
-// buildVirtualUsers は、設計図の全ユーザーに対応する、仮想ユーザーを作る。
-func (run *Run) buildVirtualUsers(plan world.Plan, client *target.Client, recorder *metrics.Recorder) []*sim.VirtualUser {
-	settings := run.config
-	center := geo.Point{Latitude: settings.CenterLatitude, Longitude: settings.CenterLongitude}
-
-	users := make([]*sim.VirtualUser, len(plan.Profiles))
-	for index, profile := range plan.Profiles {
-		// ユーザーごとに別の乱数を持たせる（goroutine 間で乱数を共有しないため）。
-		userRNG := rand.New(rand.NewPCG(uint64(settings.Seed), uint64(100+index)))
-		walker := sim.NewWalker(center, settings.AreaRadiusMeters, settings.SpeedMetersPerSecond, profile.EastMeters, profile.NorthMeters, userRNG)
-		users[index] = sim.NewVirtualUser(profile, walker, client, recorder, sim.UserSettings{
-			Interval:          settings.Interval,
-			ExtraRequestRatio: settings.ExtraRequestRatio,
-		}, userRNG)
-	}
-	return users
 }

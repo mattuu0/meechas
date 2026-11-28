@@ -54,8 +54,9 @@ func buildFields() []field {
 	usesClusters := func(settings config.Config) bool { return settings.Layout == config.LayoutClustered }
 	usesFriendDistance := func(settings config.Config) bool { return settings.Layout == config.LayoutFriendGroups }
 	setsRadius := func(settings config.Config) bool { return settings.SetRadius }
+	stepMode := func(settings config.Config) bool { return settings.Mode == config.ModeStep }
 
-	return []field{
+	fields := []field{
 		// ---- 対象と認証 ----
 		textField("対象と認証", "対象の URL", "負荷をかける backend (api) の URL。例: http://localhost:8080",
 			func(settings *config.Config) *string { return &settings.Target }),
@@ -72,14 +73,15 @@ func buildFields() []field {
 		// ---- 事前準備 ----
 		choiceField("事前準備", "事前準備の方法", "api: API 経由 (本番と同じ経路だが、人数とフレンドが多いと、とても遅い) / db: PostgreSQL に直接書き込む (桁違いに速い。負荷テスト用の環境向け)",
 			config.SetupModes(), func(settings *config.Config) *string { return &settings.SetupMode }),
-		enabledWhen(textField("事前準備", "データベースの URL", "事前準備の方法が db のとき。例: postgres://meecha:パスワード@localhost:15433/meecha?sslmode=disable。パスワードを含むので、設定ファイルには保存されません",
-			func(settings *config.Config) *string { return &settings.DatabaseURL }), func(settings config.Config) bool { return settings.SetupMode == config.SetupDatabase }),
-
+		enabledWhen(textField("事前準備", "データベースの URL", "事前準備の方法が db のとき、およびスナップショットで使う、PostgreSQL の接続先。初期値は、task staging:* が設定した、ステージングの接続先。パスワードを含むので、設定ファイルには保存されません",
+			func(settings *config.Config) *string { return &settings.DatabaseURL }), func(settings config.Config) bool {
+			return settings.SetupMode == config.SetupDatabase || settings.SnapshotFile != ""
+		}),
 		textField("事前準備", "スナップショットのファイル", "準備した状態を保存する SQL ファイル (.gz なら圧縮)。ファイルがなければ、準備して保存し、あれば、準備をスキップして復元します。空なら使いません。データベースの URL が必要",
 			func(settings *config.Config) *string { return &settings.SnapshotFile }),
 
 		// ---- 負荷 ----
-		intField("負荷", "ユーザー数", "作るモックユーザーの人数 (2〜99999)",
+		intField("負荷", "ユーザー数", "作るモックユーザーの人数 (2〜99999)。人数を増やすモードでは、増やしていく上限の人数",
 			func(settings *config.Config) *int { return &settings.Users }),
 		intField("負荷", "フレンドの平均人数", "1 人あたりのフレンドの平均人数。多いほど、近くのフレンドの処理が重くなります",
 			func(settings *config.Config) *int { return &settings.AverageFriends }),
@@ -93,6 +95,27 @@ func buildFields() []field {
 			func(settings *config.Config) *float64 { return &settings.ExtraRequestRatio }),
 
 		// ---- ユーザーの位置と動き ----
+		floatField("負荷", "1 プロセスの件数の上限 (件/秒)", "負荷をかけるツール自身が、1 プロセスで出す件数の上限。人数が多いと、ユーザーを複数のプロセスに分けて動かします。0 なら 1 プロセスにまとめる。初期値 400",
+			func(settings *config.Config) *float64 { return &settings.MaxRPSPerProcess }),
+		intField("負荷", "最大プロセス数", "起動するプロセスの数の上限。0 なら、必要な数だけ。上限に達すると、1 プロセスあたりのユーザーが増えます",
+			func(settings *config.Config) *int { return &settings.MaxProcesses }),
+
+		// ---- 限界の測定 ----
+		choiceField("限界の測定", "負荷のかけ方", "steady: 決めた人数で、決めた時間、一定の負荷 / step: 人数を少しずつ増やして、何人まで耐えられるか (限界) を調べる。step のとき「ユーザー数」が上限",
+			config.Modes(), func(settings *config.Config) *string { return &settings.Mode }),
+		enabledWhen(intField("限界の測定", "最初の人数", "人数を増やすモードで、最初の段階の人数",
+			func(settings *config.Config) *int { return &settings.StepStartUsers }), stepMode),
+		enabledWhen(intField("限界の測定", "1 段階ごとに増やす人数", "人数を増やすモードで、1 段階ごとに増やす人数",
+			func(settings *config.Config) *int { return &settings.StepUsers }), stepMode),
+		enabledWhen(durationField("限界の測定", "1 段階の長さ", "人数を増やすモードで、1 段階の長さ。段階の後半 (新しい人が動き出して落ち着いたあと) を測って判定します",
+			func(settings *config.Config) *time.Duration { return &settings.StepDuration }), stepMode),
+		enabledWhen(floatField("限界の測定", "判定: 失敗の割合の上限", "これを超えたら、耐えられなかったと判定します (0〜1。0.01 = 1%)",
+			func(settings *config.Config) *float64 { return &settings.StepMaxErrorRate }), stepMode),
+		enabledWhen(durationField("限界の測定", "判定: p95 の上限", "p95 のレスポンス時間がこれを超えたら、耐えられなかったと判定します。例: 1s、500ms",
+			func(settings *config.Config) *time.Duration { return &settings.StepMaxP95 }), stepMode),
+		enabledWhen(floatField("限界の測定", "判定: 件数の達成率の下限", "実際の件数が、目標の件数のこの割合を下回ったら、耐えられなかったと判定します (0〜1)。サーバーが遅くなると、各ユーザーは前の応答を待つので、件数が減ります",
+			func(settings *config.Config) *float64 { return &settings.StepMinThroughput }), stepMode),
+
 		choiceField("位置と動き", "配置", "最初の位置の決め方。uniform=一様 / clustered=密集地に集める / friend-groups=近くの人をフレンドにする",
 			config.Layouts(), func(settings *config.Config) *string { return &settings.Layout }),
 		floatField("位置と動き", "動き回る範囲の半径 (m)", "ユーザーが動き回る範囲の半径",
@@ -126,7 +149,7 @@ func buildFields() []field {
 		seedField("その他", "乱数の種", "0 なら実行のたびに、新しく決めます。同じ値なら、同じユーザー・フレンド関係・動きになります。設定を保存すると、決まった値がファイルに書かれます"),
 		durationField("その他", "タイムアウト", "1 リクエストのタイムアウト",
 			func(settings *config.Config) *time.Duration { return &settings.RequestTimeout }),
-		intField("その他", "事前準備の並列数", "API 経由の事前準備で、ユーザー登録などを、同時にいくつ行うか。大きくしすぎると、サーバーの DB 接続が尽きる",
+		intField("その他", "事前準備の並列数", "API 経由の事前準備で、ユーザー登録などを、同時にいくつ行うか。大きくしすぎると、サーバーの DB 接続が尽きて止まることがある",
 			func(settings *config.Config) *int { return &settings.SetupConcurrency }),
 		textField("その他", "レポートの出力先", "この下に、実行ごとのフォルダを作ります",
 			func(settings *config.Config) *string { return &settings.OutputDir }),
@@ -135,6 +158,14 @@ func buildFields() []field {
 		textField("設定ファイル", "ファイルのパス", "Ctrl+S で、いまの設定をこの JSON ファイルに保存 / Ctrl+O で、このファイルから読み込み",
 			func(settings *config.Config) *string { return &settings.ConfigFile }),
 	}
+
+	// 一定の負荷のときだけ使う項目は、人数を増やすモードでは、薄く表示する。
+	for index := range fields {
+		if fields[index].label == "負荷の時間" || fields[index].label == "立ち上げ時間" {
+			fields[index].enabled = func(settings config.Config) bool { return settings.Mode != config.ModeStep }
+		}
+	}
+	return fields
 }
 
 func enabledWhen(item field, enabled func(config.Config) bool) field {

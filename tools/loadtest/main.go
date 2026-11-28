@@ -49,6 +49,9 @@ func execute(arguments []string, stdout io.Writer, stderr io.Writer) int {
 		err = runHeadless(rest, stdout, stderr)
 	case "report":
 		err = showReport(rest, stdout, stderr)
+	case "worker":
+		// 負荷テストの、子プロセス。親から起動される（直接は使わない）。
+		err = runner.RunWorker(os.Stdin, os.Stdout)
 	case "help":
 		printUsage(stdout)
 		return 0
@@ -105,8 +108,13 @@ func runHeadless(arguments []string, stdout io.Writer, stderr io.Writer) error {
 	defer stop()
 
 	run := runner.New(settings)
-	fmt.Fprintf(stdout, "対象 %s に、ユーザー %d 人で、%s 間、負荷をかけます（乱数の種 %d）\n",
-		settings.Target, settings.Users, settings.Duration, run.Config().Seed)
+	if settings.Mode == config.ModeStep {
+		fmt.Fprintf(stdout, "対象 %s に、%d 人から %d 人まで、%s ごとに %d 人ずつ増やして、耐えられる人数を調べます（乱数の種 %d）\n",
+			settings.Target, settings.StepStartUsers, settings.Users, settings.StepDuration, settings.StepUsers, run.Config().Seed)
+	} else {
+		fmt.Fprintf(stdout, "対象 %s に、ユーザー %d 人で、%s 間、負荷をかけます（乱数の種 %d）\n",
+			settings.Target, settings.Users, settings.Duration, run.Config().Seed)
+	}
 
 	// 実行中は、一定間隔で、進捗を表示する。
 	done := make(chan struct{})
@@ -131,6 +139,7 @@ func printProgress(run *runner.Run, interval time.Duration, output io.Writer, do
 	defer ticker.Stop()
 
 	lastPhase := runner.PhaseIdle
+	printedSteps := 0
 	for {
 		select {
 		case <-done:
@@ -145,10 +154,26 @@ func printProgress(run *runner.Run, interval time.Duration, output io.Writer, do
 				fmt.Fprintf(output, "  [準備] %s %d/%d (失敗 %d)\n", stage.Name, stage.Done(), stage.Total, stage.Failed)
 			}
 		case runner.PhaseLoad, runner.PhaseFinishing:
+			for index := printedSteps; index < len(status.Steps); index++ {
+				step := status.Steps[index]
+				verdict := "耐えた"
+				if !step.Passed {
+					verdict = "✗ 耐えられない"
+				}
+				fmt.Fprintf(output, "  ── 段階 %d: %d 人  %.0f/%.0f 件/秒 (達成 %.0f%%) 失敗 %.2f%% p95 %.0f ms → %s\n",
+					step.Step, step.Users, step.RequestsPerSecond, step.ExpectedRPS, step.Throughput*100, step.ErrorRate*100, step.P95Millis, verdict)
+				for _, reason := range step.FailReasons {
+					fmt.Fprintf(output, "       ・%s\n", reason)
+				}
+			}
+			printedSteps = len(status.Steps)
 			if lastPhase != status.Phase && status.Phase == runner.PhaseLoad {
 				fmt.Fprintln(output, "  負荷を開始しました")
 			}
 			overall := status.Summary.Overall
+			if status.StepUsers > 0 {
+				fmt.Fprintf(output, "  [段階 %d/%d: %d 人] ", len(status.Steps)+1, run.Config().StepCount(), status.StepUsers)
+			}
 			fmt.Fprintf(output, "  [%s] 動作 %d 人 | %d 件 (%.1f 件/秒) | 成功率 %.2f%% | p95 %.0f ms | 失敗 %d\n",
 				formatElapsed(status.Elapsed), status.ActiveUsers, overall.Requests, status.Summary.RequestsPerSecond,
 				overall.SuccessRate*100, overall.Latency.P95, overall.Failed)

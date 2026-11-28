@@ -23,9 +23,9 @@ const databaseChunkSize = 5000
 func SetupDatabase(ctx context.Context, databaseURL string, plan Plan, progress *Progress) (SetupReport, error) {
 	startedAt := time.Now()
 
-	connection, err := pgx.Connect(ctx, databaseURL)
+	connection, err := ConnectDatabase(ctx, databaseURL)
 	if err != nil {
-		return SetupReport{}, fmt.Errorf("PostgreSQL に接続できません: %w", err)
+		return SetupReport{}, err
 	}
 	defer connection.Close(context.Background())
 
@@ -103,6 +103,24 @@ func SetupDatabase(ctx context.Context, databaseURL string, plan Plan, progress 
 	}
 
 	return report(), nil
+}
+
+// ConnectDatabase は、PostgreSQL に接続する。
+// 失敗したときは、どこにつなごうとしたか（パスワードは含めない）と、よくある原因を、エラーに含める。
+func ConnectDatabase(ctx context.Context, databaseURL string) (*pgx.Conn, error) {
+	connection, err := pgx.Connect(ctx, databaseURL)
+	if err == nil {
+		return connection, nil
+	}
+
+	destination := "（接続先を読み取れません）"
+	if parsed, parseErr := pgx.ParseConfig(databaseURL); parseErr == nil {
+		destination = fmt.Sprintf("%s:%d（DB %s、ユーザー %s）", parsed.Host, parsed.Port, parsed.Database, parsed.User)
+	}
+	return nil, fmt.Errorf("PostgreSQL %s に接続できません: %w\n"+
+		"・ポートを公開していないコンテナには、localhost からつなげません。task staging:* で実行するか（コンテナの IP を自動で使う）、-database-url にコンテナの IP を指定してください\n"+
+		"・ユーザー名、パスワード、DB 名が、PostgreSQL の設定と合っているか確認してください\n"+
+		"・PostgreSQL が起動しているか確認してください", destination, err)
 }
 
 // writeSettings は、ユーザーの通知距離とプライベート範囲を書き込む。すでにある設定は、置き換える。

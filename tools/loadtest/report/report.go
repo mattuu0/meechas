@@ -45,6 +45,9 @@ type Meta struct {
 
 	// Interrupted は、予定の時間より前に、途中で止めたか。
 	Interrupted bool `json:"interrupted"`
+
+	// Processes は、負荷をかけたプロセスの数。1 のときは、このプロセスだけ。2 以上は、子プロセスに分けた。
+	Processes int `json:"processes"`
 }
 
 // Report は、負荷テスト 1 回分の結果のすべて。report.json の中身。
@@ -58,6 +61,10 @@ type Report struct {
 
 	// Load は、負荷をかけた間の結果。
 	Load metrics.Summary `json:"load"`
+
+	// Steps と Capacity は、人数を増やしていく負荷（step）のときだけ入る。何人まで耐えられたか、の結果。
+	Steps    []StepResult `json:"steps,omitempty"`
+	Capacity *Capacity    `json:"capacity,omitempty"`
 
 	// Series は、時系列。SeriesStepSeconds 秒ごとの集計。
 	Series            []metrics.SeriesPoint `json:"series"`
@@ -75,6 +82,12 @@ type BuildInput struct {
 	Setup        world.SetupReport
 	LoadRecorder *metrics.Recorder
 	LoadElapsed  time.Duration
+
+	// Steps は、step のときの、段階ごとの結果。
+	Steps []StepResult
+
+	// Processes は、負荷をかけたプロセスの数。
+	Processes int
 }
 
 // Build は、集計結果から、レポートを作る。
@@ -92,10 +105,13 @@ func Build(input BuildInput) *Report {
 			LoadEndedAt:         input.LoadEnded,
 			LoadDurationSeconds: input.LoadElapsed.Seconds(),
 			Interrupted:         input.Interrupted,
+			Processes:           input.Processes,
 		},
 		Config:            input.Config.Snapshot(),
 		Setup:             input.Setup,
 		Load:              input.LoadRecorder.Summary(input.LoadElapsed),
+		Steps:             input.Steps,
+		Capacity:          SummarizeCapacity(input.Steps, input.Config.Users),
 		Series:            input.LoadRecorder.Series(step),
 		SeriesStepSeconds: step,
 	}

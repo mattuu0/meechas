@@ -50,9 +50,9 @@ func SnapshotExists(path string) bool {
 
 // WriteSnapshot は、設計図のユーザーに関するデータを、DB から読み出して、SQL ファイルに保存する。
 func WriteSnapshot(ctx context.Context, databaseURL string, path string, plan Plan, fingerprint string, progress *Progress) error {
-	connection, err := pgx.Connect(ctx, databaseURL)
+	connection, err := ConnectDatabase(ctx, databaseURL)
 	if err != nil {
-		return fmt.Errorf("PostgreSQL に接続できません: %w", err)
+		return err
 	}
 	defer connection.Close(context.Background())
 
@@ -151,9 +151,9 @@ func RestoreSnapshot(ctx context.Context, databaseURL string, path string, finge
 	}
 	totalRows, _ := strconv.Atoi(header["rows"])
 
-	connection, err := pgx.Connect(ctx, databaseURL)
+	connection, err := ConnectDatabase(ctx, databaseURL)
 	if err != nil {
-		return SetupReport{}, fmt.Errorf("PostgreSQL に接続できません: %w", err)
+		return SetupReport{}, err
 	}
 	defer connection.Close(context.Background())
 	transaction, err := connection.Begin(ctx)

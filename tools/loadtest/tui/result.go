@@ -16,13 +16,17 @@ func (model Model) viewRun() string {
 		Phase:       model.status.Phase,
 		Message:     model.status.Message,
 		Elapsed:     model.status.Elapsed,
-		Duration:    settings.Duration,
+		Duration:    settings.PlannedDuration(),
 		Users:       settings.Users,
 		ActiveUsers: model.status.ActiveUsers,
 		OfferedRPS:  model.status.OfferedRPS,
 		Summary:     model.status.Summary,
 		Series:      model.status.Recent,
 		Setup:       model.status.Setup,
+		StepUsers:   model.status.StepUsers,
+		Steps:       model.status.Steps,
+		MaxUsers:    settings.Users,
+		StepTotal:   settings.StepCount(),
 	}
 
 	footer := mutedStyle.Render("Esc / Q で負荷を止めて、そこまでの結果でレポートを作ります   Ctrl+C 2 回で、すぐ終了")
@@ -59,11 +63,17 @@ func (model Model) viewResult() string {
 	data := dashboardData{
 		Phase:      runner.PhaseDone,
 		Elapsed:    time.Duration(finished.Meta.LoadDurationSeconds * float64(time.Second)),
-		Duration:   model.settings.Duration,
+		Duration:   model.settings.PlannedDuration(),
 		Users:      finished.Config.Users,
 		OfferedRPS: finished.Config.OfferedRPS,
 		Summary:    finished.Load,
 		Series:     finished.Series,
+		Steps:      finished.Steps,
+		MaxUsers:   finished.Config.Users,
+	}
+	// 人数を増やすモードは、限界が見つかると、予定より早く終わる。バーは、実際の長さで満たす。
+	if len(finished.Steps) > 0 {
+		data.Duration = data.Elapsed
 	}
 	if finished.Meta.Interrupted {
 		data.Message = "途中で中断"
