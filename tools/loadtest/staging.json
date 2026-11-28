@@ -1,19 +1,19 @@
 {
-  "target": "http://localhost:18090",
+  "target": "http://localhost:11288",
   "private_key_path": "keys-staging/private.pem",
   "issuer": "meecha-auth",
   "audience": "meecha-api",
   "token_ttl": "1h0m0s",
   "client_ip_header": "CF-Connecting-IP",
-  "users": 3000,
-  "average_friends": 20,
+  "users": 5000,
+  "average_friends": 30,
   "interval": "5s",
   "duration": "1m0s",
   "ramp_up": "10s",
   "mode": "step",
-  "step_start_users": 50,
-  "step_users": 100,
-  "step_duration": "15s",
+  "step_start_users": 500,
+  "step_users": 50,
+  "step_duration": "5s",
   "step_max_error_rate": 0.1,
   "step_max_p95": "3s",
   "step_min_throughput": 0.5,
@@ -41,5 +41,5 @@
   "max_setup_failure_ratio": 0.05,
   "output_dir": "loadtest-results",
   "progress_interval": "5s",
-  "offered_requests_per_second": 600
+  "offered_requests_per_second": 6000
 }

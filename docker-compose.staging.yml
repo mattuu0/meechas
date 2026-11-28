@@ -21,10 +21,15 @@ services:
     # 足してしまうと、本番と同じポートを取りに行って、競合する。
     ports: !override
       - "127.0.0.1:${STAGING_PORT:-18090}:80"
+    volumes:
+      # 200 以外のアクセスログをホスト側から確認できるようマウント
+      - ./logs-staging/errors:/var/logs/errors
 
   api:
     volumes:
       - ./keys-staging/public.pem:/keys/public.pem:ro
+    ports:
+      - 11288:8080
 
   auth:
     volumes:
@@ -40,5 +45,6 @@ services:
       - type: tmpfs
         target: /var/lib/postgresql/data
         tmpfs:
-          size: 504857600 # 100MB
+          size: 504857600 # 約 504MB（100MB にする場合は 104857600）
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    command: ["postgres", "-c", "max_connections=1000"]

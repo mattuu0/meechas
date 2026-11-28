@@ -179,9 +179,33 @@ tasks:
       - "{{.STAGING}} up -d --build"
 
   staging:down:
-    desc: "ステージング: 停止 (DB のデータは残る)"
+    desc: "ステージング: 停止 (DB・Docker ログ・logs-staging も削除)"
     cmds:
+      - |
+        cids=$(docker ps -aq --filter "label=com.docker.compose.project=meecha-staging")
+        if [ -n "$cids" ]; then
+          for cid in $cids; do
+            logpath=$(docker inspect -f '{{.LogPath}}' "$cid" 2>/dev/null || true)
+            if [ -n "$logpath" ] && [ -e "$logpath" ]; then
+              if sudo -n true 2>/dev/null; then
+                sudo truncate -s 0 "$logpath" 2>/dev/null || true
+                sudo rm -f "$logpath" 2>/dev/null || true
+              else
+                truncate -s 0 "$logpath" 2>/dev/null || rm -f "$logpath" 2>/dev/null || true
+              fi
+            fi
+          done
+        fi
       - "{{.STAGING}} down -v"
+      - |
+        mkdir -p logs-staging
+        if sudo -n true 2>/dev/null; then
+          sudo rm -rf logs-staging/*
+          sudo chown -R "$(id -u):$(id -g)" logs-staging
+        else
+          rm -rf logs-staging/* 2>/dev/null || true
+          chown -R "$(id -u):$(id -g)" logs-staging 2>/dev/null || true
+        fi
 
   staging:reset:
     desc: "ステージング: 停止して、DB のデータも削除 (負荷テストで作ったデータを消して、やり直す)"
@@ -197,6 +221,20 @@ tasks:
     desc: "ステージング: ログ表示 (例: task staging:logs -- api)"
     cmds:
       - "{{.STAGING}} logs -f --tail=100 {{.CLI_ARGS}}"
+
+  staging:logs:save:
+    desc: "ステージング: 権限修正してから全コンテナログをファイル保存 (例: task staging:logs:save -- api auth)"
+    cmds:
+      - |
+        mkdir -p logs-staging
+        if sudo -n true 2>/dev/null; then
+          sudo chown -R "$(id -u):$(id -g)" logs-staging
+        else
+          chown -R "$(id -u):$(id -g)" logs-staging 2>/dev/null || true
+        fi
+      - >-
+        {{.STAGING}} logs --no-color -t {{.CLI_ARGS}} >
+        "logs-staging/compose-$(date +%Y%m%d-%H%M%S).log"
 
   staging:health:
     desc: "ステージング: gateway 経由で api のヘルスチェック"
@@ -243,3 +281,38 @@ tasks:
     cmds:
       - echo "http://localhost:8000"
       - python3 -m http.server 8000 --directory tools/debug
+
+  staging:db:watch:
+    desc: "ステージング: 負荷テスト中に DB の接続数をリアルタイム監視 (例: task staging:db:watch -- 1)"
+    cmds:
+      - |
+        interval="${CLI_ARGS:-2}"
+        watch -n "$interval" "{{.STAGING}} exec -T postgres sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -t -A -c \"
+        SELECT
+          to_char(clock_timestamp(), '\''HH24:MI:SS'\'') ||
+          '\'' | total='\'' || count(*) || '\''/'\'' || current_setting('\''max_connections'\'') ||
+          '\'' | active='\'' || count(*) FILTER (WHERE state = '\''active'\'') ||
+          '\'' | idle='\'' || count(*) FILTER (WHERE state = '\''idle'\'') ||
+          '\'' | idle_in_tx='\'' || count(*) FILTER (WHERE state = '\''idle in transaction'\'')
+        FROM pg_stat_activity
+        WHERE datname IS NOT NULL;\"'"
+
+  staging:db:max-conn:
+    desc: "ステージング: postgres の max_connections を一時的に引き上げて再起動 (例: task staging:db:max-conn -- 200)"
+    cmds:
+      - |
+        max_conn="${CLI_ARGS:-1000}"
+        cat <<EOF > /tmp/pg-max-conn.yml
+        services:
+          postgres:
+            command: ["postgres", "-c", "max_connections=${max_conn}"]
+        EOF
+        {{.STAGING}} -f /tmp/pg-max-conn.yml up -d --no-deps postgres
+        {{.STAGING}} exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SHOW max_connections;"'
+
+  staging:db:reset-conn:
+    desc: "ステージング: max_connections の一時オーバーライドを解除して postgres を再起動"
+    cmds:
+      - rm -f /tmp/pg-max-conn.yml
+      - "{{.STAGING}} up -d --no-deps postgres"
+      - "{{.STAGING}} exec -T postgres sh -c 'psql -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -c \"SHOW max_connections;\"'"

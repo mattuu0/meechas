@@ -79,6 +79,9 @@ func NewLocationService(
 //  4. その中から、自分のフレンドだけに絞り込む
 //  5. 相手側の通知距離の範囲外になっているフレンドを除外する
 func (service *LocationService) Post(ctx context.Context, userID string, latitude float64, longitude float64) (*PostResult, error) {
+	//TODO 最高性能を検証するために 一時的に すぐ返す
+	// return &PostResult{Shared: true, Friends: []NearbyFriend{}}, nil
+
 	if !isValidCoordinate(latitude, longitude) {
 		return nil, model.NewInvalidArgument("緯度経度が正しくありません")
 	}
