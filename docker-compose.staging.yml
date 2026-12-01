@@ -26,8 +26,12 @@ services:
       - ./logs-staging/errors:/var/logs/errors
 
   api:
+    build:
+      context: ./backend
+      target: staging
     volumes:
       - ./keys-staging/public.pem:/keys/public.pem:ro
+      - ./backend/src:/app
     ports:
       - 11288:8080
 

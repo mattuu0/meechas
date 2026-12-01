@@ -206,7 +206,14 @@ tasks:
           rm -rf logs-staging/* 2>/dev/null || true
           chown -R "$(id -u):$(id -g)" logs-staging 2>/dev/null || true
         fi
-
+        
+  staging:reup:
+    desc: "ステージング: 消して再起動を行う"
+    deps: [staging:init]
+    cmds:
+      - task: staging:down
+      - task: staging:up
+  
   staging:reset:
     desc: "ステージング: 停止して、DB のデータも削除 (負荷テストで作ったデータを消して、やり直す)"
     cmds:
@@ -216,11 +223,21 @@ tasks:
     desc: "ステージング: コンテナの状態"
     cmds:
       - "{{.STAGING}} ps"
+ 
+  staging:exec:
+    desc: "ステージング: コンテナのシェルに入る (例: task staging:exec -- api)"
+    cmds:
+      - "{{.STAGING}} exec -it {{.CLI_ARGS}} /bin/sh"
 
   staging:logs:
     desc: "ステージング: ログ表示 (例: task staging:logs -- api)"
     cmds:
       - "{{.STAGING}} logs -f --tail=100 {{.CLI_ARGS}}"
+
+  staging:stats:
+    desc: "ステージング: コンテナのステータス表示"
+    cmds:
+      - "{{.STAGING}} stats"
 
   staging:logs:save:
     desc: "ステージング: 権限修正してから全コンテナログをファイル保存 (例: task staging:logs:save -- api auth)"

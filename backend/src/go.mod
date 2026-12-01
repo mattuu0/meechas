@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/labstack/echo-contrib v0.50.1
 	github.com/labstack/echo/v4 v4.16.6
 	github.com/redis/go-redis/v9 v9.24.0
 	gorm.io/driver/postgres v1.6.3

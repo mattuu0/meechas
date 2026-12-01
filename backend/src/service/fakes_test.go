@@ -148,6 +148,15 @@ func (fake *fakeFriendRepository) list(userID string, status string) []model.Fri
 	return result
 }
 
+// ListFriendIDs は、承認済みのフレンドの ID を返す。
+func (fake *fakeFriendRepository) ListFriendIDs(ctx context.Context, userID string) ([]string, error) {
+	friendIDs := []string{}
+	for _, friendship := range fake.list(userID, model.FriendshipStatusAccepted) {
+		friendIDs = append(friendIDs, friendship.OtherUserID(userID))
+	}
+	return friendIDs, nil
+}
+
 func (fake *fakeFriendRepository) FilterFriendIDs(ctx context.Context, userID string, candidateIDs []string) ([]string, error) {
 	friendIDs := []string{}
 	for _, friendship := range fake.list(userID, model.FriendshipStatusAccepted) {
@@ -225,6 +234,19 @@ func (fake *fakeLocationRepository) Save(ctx context.Context, userID string, lat
 func (fake *fakeLocationRepository) Remove(ctx context.Context, userID string) error {
 	fake.removedUserID = userID
 	return nil
+}
+
+// FindByUserIDs は、指定したユーザーのうち、nearbyUsers に含まれるものだけを返す。
+func (fake *fakeLocationRepository) FindByUserIDs(ctx context.Context, userIDs []string, since time.Time) ([]model.NearbyUser, error) {
+	found := []model.NearbyUser{}
+	for _, nearbyUser := range fake.nearbyUsers {
+		for _, userID := range userIDs {
+			if nearbyUser.UserID == userID {
+				found = append(found, nearbyUser)
+			}
+		}
+	}
+	return found, nil
 }
 
 func (fake *fakeLocationRepository) SearchNearby(ctx context.Context, latitude float64, longitude float64, radiusMeters int) ([]model.NearbyUser, error) {

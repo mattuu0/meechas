@@ -9,6 +9,10 @@ FROM base AS dev
 RUN go install github.com/air-verse/air@v1.61.7
 CMD ["air", "-c", ".air.toml"]
 
+FROM base AS staging
+RUN go install github.com/air-verse/air@v1.61.7
+CMD ["air", "-c", ".air.toml"]
+
 # --- ビルド ---
 FROM base AS build
 COPY src/ .

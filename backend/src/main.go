@@ -23,6 +23,8 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	// "github.com/labstack/echo-contrib/pprof"
+	"net/http/pprof"
 )
 
 // shutdownTimeout は、停止の合図を受けてから、処理中のリクエストの完了を待つ最大時間。
@@ -35,6 +37,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("PostgreSQL への接続に失敗しました: %v", err)
 	}
+
+	sqlDB, err := database.DB()
+	if err != nil {
+		log.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(30)                  // 同時に開く上限
+	sqlDB.SetMaxIdleConns(30)                  // 使い回すために残す数(上限と同じにする)
+	sqlDB.SetConnMaxLifetime(30 * time.Minute) // 定期的に作り直す
 
 	// テーブルを自動で作成・更新する。
 	// 開発初期だけの簡易的な方法で、本格運用ではマイグレーションツールに切り替える予定。
@@ -52,8 +62,8 @@ func main() {
 
 	// 依存関係を内側（repository）から順に組み立てる。
 	userRepository := repository.NewUserRepository(database)
-	friendRepository := repository.NewFriendRepository(database)
-	settingRepository := repository.NewSettingRepository(database)
+	friendRepository := repository.NewFriendRepository(database, redisClient)
+	settingRepository := repository.NewSettingRepository(database,redisClient)
 	locationRepository := repository.NewLocationRepository(redisClient)
 	healthRepository := repository.NewHealthRepository(database, redisClient)
 
@@ -64,6 +74,14 @@ func main() {
 	healthService := service.NewHealthService(healthRepository)
 
 	server := echo.New()
+	g := server.Group("/debug/pprof")
+	g.GET("/", echo.WrapHandler(http.HandlerFunc(pprof.Index)))
+	g.GET("/cmdline", echo.WrapHandler(http.HandlerFunc(pprof.Cmdline)))
+	g.GET("/profile", echo.WrapHandler(http.HandlerFunc(pprof.Profile)))
+	g.GET("/symbol", echo.WrapHandler(http.HandlerFunc(pprof.Symbol)))
+	g.GET("/trace", echo.WrapHandler(http.HandlerFunc(pprof.Trace)))
+	g.GET("/*", echo.WrapHandler(http.HandlerFunc(pprof.Index)))       // heap, goroutine, block, mutex など
+	g.POST("/symbol", echo.WrapHandler(http.HandlerFunc(pprof.Symbol)))
 	server.HideBanner = true
 	middlewares.Register(server)
 

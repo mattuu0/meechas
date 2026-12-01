@@ -1,8 +1,10 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/meecha/backend/model"
@@ -75,13 +77,10 @@ func NewLocationService(
 // 処理の流れ:
 //  1. 自分が除外範囲の中にいたら、位置を共有せずに終了する（保存済みの位置も消す）
 //  2. 古い位置を掃除し、自分の位置を保存する
-//  3. 通知距離の範囲内にいるユーザーを、Redis から近い順に取得する
-//  4. その中から、自分のフレンドだけに絞り込む
+//  3. 自分のフレンドの ID を取得する
+//  4. フレンドの位置を取得し、自分の通知距離の範囲内を近い順に並べる
 //  5. 相手側の通知距離の範囲外になっているフレンドを除外する
 func (service *LocationService) Post(ctx context.Context, userID string, latitude float64, longitude float64) (*PostResult, error) {
-	//TODO 最高性能を検証するために 一時的に すぐ返す
-	// return &PostResult{Shared: true, Friends: []NearbyFriend{}}, nil
-
 	if !isValidCoordinate(latitude, longitude) {
 		return nil, model.NewInvalidArgument("緯度経度が正しくありません")
 	}
@@ -99,46 +98,50 @@ func (service *LocationService) Post(ctx context.Context, userID string, latitud
 		return &PostResult{Shared: false, Friends: []NearbyFriend{}}, nil
 	}
 
-	// 2. 古い位置の掃除と、自分の位置の保存
+	// 2. 自分の位置の保存
 	currentTime := service.now()
-	if err := service.locationRepository.RemoveExpired(ctx, currentTime.Add(-locationTTL)); err != nil {
-		return nil, err
-	}
+
 	if err := service.locationRepository.Save(ctx, userID, latitude, longitude, currentTime); err != nil {
 		return nil, err
 	}
 
-	// 3. 近くのユーザーを取得
+	// 3. フレンドの ID を取得
 	radiusMeters, err := service.settingRepository.GetRadius(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	nearbyUsers, err := service.locationRepository.SearchNearby(ctx, latitude, longitude, radiusMeters)
+	friendIDs, err := service.friendRepository.ListFriendIDs(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
 
-	// 4. フレンドだけに絞り込む（自分自身は候補から外す）
-	candidateIDs := make([]string, 0, len(nearbyUsers))
-	for _, nearbyUser := range nearbyUsers {
-		if nearbyUser.UserID != userID {
-			candidateIDs = append(candidateIDs, nearbyUser.UserID)
+	// 4. フレンドの位置を取得し、自分の通知距離の範囲内に絞る
+	positions, err := service.locationRepository.FindByUserIDs(ctx, friendIDs, currentTime.Add(-locationTTL))
+	if err != nil {
+		return nil, err
+	}
+	nearbyUsers := make([]model.NearbyUser, 0, len(positions))
+	nearbyIDs := make([]string, 0, len(positions))
+	for _, position := range positions {
+		position.DistanceMeters = distanceMeters(latitude, longitude, position.Latitude, position.Longitude)
+		if position.DistanceMeters <= float64(radiusMeters) {
+			nearbyUsers = append(nearbyUsers, position)
+			nearbyIDs = append(nearbyIDs, position.UserID)
 		}
 	}
-	friendIDs, err := service.friendRepository.FilterFriendIDs(ctx, userID, candidateIDs)
-	if err != nil {
-		return nil, err
-	}
-	if len(friendIDs) == 0 {
+	if len(nearbyUsers) == 0 {
 		return &PostResult{Shared: true, Friends: []NearbyFriend{}}, nil
 	}
+	slices.SortFunc(nearbyUsers, func(a, b model.NearbyUser) int {
+		return cmp.Compare(a.DistanceMeters, b.DistanceMeters)
+	})
 
 	// 5. 相手側の通知距離を確認するために、フレンドの設定とユーザー名を取得する。
-	friendRadiusMap, err := service.settingRepository.GetRadiusMap(ctx, friendIDs)
+	friendRadiusMap, err := service.settingRepository.GetRadiusMap(ctx, nearbyIDs)
 	if err != nil {
 		return nil, err
 	}
-	friendUsers, err := service.userRepository.FindByIDs(ctx, friendIDs)
+	friendUsers, err := service.userRepository.FindByIDs(ctx, nearbyIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -147,18 +150,9 @@ func (service *LocationService) Post(ctx context.Context, userID string, latitud
 		friendByID[friendUser.ID] = friendUser
 	}
 
-	// nearbyUsers は近い順に並んでいるので、その順番のまま結果を作る。
 	// 「自分の通知距離」と「相手の通知距離」の両方の範囲内にいるフレンドだけを返す。
-	isFriend := make(map[string]bool, len(friendIDs))
-	for _, friendID := range friendIDs {
-		isFriend[friendID] = true
-	}
-
 	friends := []NearbyFriend{}
 	for _, nearbyUser := range nearbyUsers {
-		if !isFriend[nearbyUser.UserID] {
-			continue
-		}
 		if nearbyUser.DistanceMeters > float64(friendRadiusMap[nearbyUser.UserID]) {
 			continue
 		}
@@ -177,6 +171,18 @@ func (service *LocationService) Post(ctx context.Context, userID string, latitud
 	}
 
 	return &PostResult{Shared: true, Friends: friends}, nil
+}
+
+// distanceMeters は、2 点間の距離（メートル）を haversine の公式で求める。
+func distanceMeters(latitude1, longitude1, latitude2, longitude2 float64) float64 {
+	const earthRadiusMeters = 6372797.560856 // Redis の GEO と同じ値
+	const toRadians = math.Pi / 180
+
+	latitudeSin := math.Sin((latitude2 - latitude1) * toRadians / 2)
+	longitudeSin := math.Sin((longitude2 - longitude1) * toRadians / 2)
+	a := latitudeSin*latitudeSin +
+		math.Cos(latitude1*toRadians)*math.Cos(latitude2*toRadians)*longitudeSin*longitudeSin
+	return 2 * earthRadiusMeters * math.Asin(math.Sqrt(a))
 }
 
 // isValidCoordinate は、緯度経度が有効な範囲に収まっているかを返す。

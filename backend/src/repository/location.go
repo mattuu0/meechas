@@ -37,6 +37,10 @@ type LocationRepository interface {
 	// SearchNearby は、指定した座標から半径 radiusMeters 以内にいるユーザーを近い順に返す。
 	SearchNearby(ctx context.Context, latitude float64, longitude float64, radiusMeters int) ([]model.NearbyUser, error)
 
+	// FindByUserIDs は、指定したユーザーのうち、since 以降に更新された位置があるものを返す。
+	// DistanceMeters は設定しないので、呼び出し元で計算する。
+	FindByUserIDs(ctx context.Context, userIDs []string, since time.Time) ([]model.NearbyUser, error)
+
 	// RemoveExpired は、olderThan より前に更新された古い位置を削除する。
 	RemoveExpired(ctx context.Context, olderThan time.Time) error
 }
@@ -104,6 +108,34 @@ func (repo *locationRepository) SearchNearby(ctx context.Context, latitude float
 		})
 	}
 	return nearbyUsers, nil
+}
+
+func (repo *locationRepository) FindByUserIDs(ctx context.Context, userIDs []string, since time.Time) ([]model.NearbyUser, error) {
+	if len(userIDs) == 0 {
+		return nil, nil
+	}
+
+	pipeline := repo.redisClient.Pipeline()
+	positionCommand := pipeline.GeoPos(ctx, locationGeoKey, userIDs...)
+	updatedCommand := pipeline.ZMScore(ctx, locationUpdatedKey, userIDs...)
+	if _, err := pipeline.Exec(ctx); err != nil {
+		return nil, err
+	}
+
+	positions, updatedTimes := positionCommand.Val(), updatedCommand.Val()
+	users := make([]model.NearbyUser, 0, len(userIDs))
+	for index, userID := range userIDs {
+		// 位置がない人と、位置が古い人は除く。
+		if positions[index] == nil || updatedTimes[index] < float64(since.Unix()) {
+			continue
+		}
+		users = append(users, model.NearbyUser{
+			UserID:    userID,
+			Latitude:  positions[index].Latitude,
+			Longitude: positions[index].Longitude,
+		})
+	}
+	return users, nil
 }
 
 func (repo *locationRepository) RemoveExpired(ctx context.Context, olderThan time.Time) error {
