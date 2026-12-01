@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -55,7 +56,7 @@ func main() {
 
 	redisClient := redis.NewClient(&redis.Options{Addr: os.Getenv("REDIS_ADDR"), Password: os.Getenv("REDIS_PASSWORD")})
 
-	publicKey, err := loadPublicKey(os.Getenv("JWT_PUBLIC_KEY_PATH"))
+	publicKey, err := loadPublicKey(os.Getenv("JWT_PUBLIC_KEY"), os.Getenv("JWT_PUBLIC_KEY_PATH"))
 	if err != nil {
 		log.Fatalf("JWT の公開鍵の読み込みに失敗しました: %v", err)
 	}
@@ -122,8 +123,14 @@ func runUntilSignal(server *echo.Echo, address string) {
 	}
 }
 
-// loadPublicKey は、PEM 形式の RSA 公開鍵をファイルから読み込む。
-func loadPublicKey(path string) (*rsa.PublicKey, error) {
+// loadPublicKey は、PEM 形式の RSA 公開鍵を読み込む。
+// pemText (環境変数 JWT_PUBLIC_KEY) があればそれを使い、なければ path のファイルを読む。
+// pemText の改行は、「\n」(バックスラッシュと n) と書いてもよい。
+// launchs のように、ファイルと環境変数を別々に反映する環境でも、起動できるようにするため。
+func loadPublicKey(pemText string, path string) (*rsa.PublicKey, error) {
+	if pemText != "" {
+		return jwt.ParseRSAPublicKeyFromPEM([]byte(strings.ReplaceAll(pemText, `\n`, "\n")))
+	}
 	pemBytes, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

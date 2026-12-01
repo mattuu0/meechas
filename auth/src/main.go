@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -38,7 +39,7 @@ func main() {
 		log.Fatalf("マイグレーションに失敗しました: %v", err)
 	}
 
-	privateKey, err := loadPrivateKey(os.Getenv("JWT_PRIVATE_KEY_PATH"))
+	privateKey, err := loadPrivateKey(os.Getenv("JWT_PRIVATE_KEY"), os.Getenv("JWT_PRIVATE_KEY_PATH"))
 	if err != nil {
 		log.Fatalf("JWT の秘密鍵の読み込みに失敗しました: %v", err)
 	}
@@ -108,8 +109,14 @@ func runUntilSignal(server *echo.Echo, address string) {
 	}
 }
 
-// loadPrivateKey は、PEM 形式の RSA 秘密鍵をファイルから読み込む。
-func loadPrivateKey(path string) (*rsa.PrivateKey, error) {
+// loadPrivateKey は、PEM 形式の RSA 秘密鍵を読み込む。
+// pemText (環境変数 JWT_PRIVATE_KEY) があればそれを使い、なければ path のファイルを読む。
+// pemText の改行は、「\n」(バックスラッシュと n) と書いてもよい。
+// launchs のように、ファイルと環境変数を別々に反映する環境でも、起動できるようにするため。
+func loadPrivateKey(pemText string, path string) (*rsa.PrivateKey, error) {
+	if pemText != "" {
+		return jwt.ParseRSAPrivateKeyFromPEM([]byte(strings.ReplaceAll(pemText, `\n`, "\n")))
+	}
 	pemBytes, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
